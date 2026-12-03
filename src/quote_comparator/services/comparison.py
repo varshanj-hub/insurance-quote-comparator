@@ -72,10 +72,10 @@ def _deductible_by_category(quote: Quote) -> dict[str, Deductible]:
     return out
 
 
-def _fmt(value: float | None, currency: str = "") -> str:
+def _fmt(value: float | None, currency: str | None = "") -> str:
     if value is None:
         return "-"
-    return f"{currency} {value:,.0f}".strip()
+    return f"{currency or ''} {value:,.0f}".strip()
 
 
 def build(

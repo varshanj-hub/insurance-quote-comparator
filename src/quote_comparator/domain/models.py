@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 def new_id() -> str:
@@ -97,7 +97,7 @@ class ExtractedQuote(BaseModel):
     revision: int = Field(default=1, description="Revision number if the quote says 'Revision 2' etc.")
     issue_date: str | None = None
     validity_days: int | None = None
-    currency: str = "AED"
+    currency: str | None = "AED"  # None = not stated (e.g. a declined quote offers no terms, so no currency)
     insured_name: str | None = None
     risk_location: str | None = None
     period_months: int | None = 12
@@ -108,6 +108,14 @@ class ExtractedQuote(BaseModel):
     premium: Premium | None = None
     deductibles: list[Deductible] = Field(default_factory=list)
     clauses: list[Clause] = Field(default_factory=list)
+
+    @field_validator("currency", mode="before")
+    @classmethod
+    def _blank_currency_is_not_stated(cls, value: object) -> object:
+        # Structured output cannot always return null for a string, so "" also means "not stated".
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 class Quote(ExtractedQuote):
@@ -224,7 +232,7 @@ class InsurerSnapshot(BaseModel):
     quote_id: str
     label: str
     declined: bool = False
-    currency: str = "AED"
+    currency: str | None = "AED"  # None for a declined quote
     gross_stated: float | None = None
     gross_calculated: float | None = None
     total_sum_insured: float | None = None

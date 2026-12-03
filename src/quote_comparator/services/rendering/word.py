@@ -28,8 +28,8 @@ def _shade(cell: _Cell, hex_fill: str) -> None:
     tc_pr.append(shd)
 
 
-def _money(value: float | None, currency: str) -> str:
-    return "-" if value is None else f"{currency} {value:,.0f}"
+def _money(value: float | None, currency: str | None) -> str:
+    return "-" if value is None else f"{currency or ''} {value:,.0f}".strip()
 
 
 def _table(doc: DocxDocument, rows: list[list[str]], header: bool = True, widths: list[float] | None = None) -> None:

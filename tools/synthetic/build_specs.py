@@ -527,8 +527,9 @@ def make_quote(
         items = [(d, round(a / USD_RATE / 10_000) * 10_000) for d, a in items]
     tsi = float(sum(a for _, a in items))
     base = round(rate * tsi, 2)
-    terror = round(rate_terror * tsi, 2) if p["terror"] else 0.0
-    net = round(base + terror, 2)
+    # Answer-key rule: a premium for cover that is not offered is null (not stated), not 0.
+    terror = round(rate_terror * tsi, 2) if p["terror"] else None
+    net = round(base + (terror or 0.0), 2)
     vat = round(net * 0.05, 2)
     gross = round(net + vat + fee + gross_error, 2)
 
@@ -592,7 +593,8 @@ def make_decline(building: str, insurer: str, *, ref: str, issue_date: str, reas
         "reference": ref,
         "revision": 1,
         "issue_date": issue_date,
-        "currency": "AED",
+        # Answer-key rule: a decline offers no terms, so it has no currency (null).
+        "currency": None,
         "insured_name": CLIENT,
         "risk_location": b["location"],
         "period_months": None,
@@ -683,7 +685,10 @@ def main() -> None:
         old.unlink()
     specs = all_specs()
     for spec in specs:
-        (OUT / spec["file_name"].replace(".pdf", ".json")).write_text(json.dumps(spec, indent=1), encoding="utf-8")
+        # newline="\n": LF on every OS (Windows would otherwise write CRLF; the repo enforces LF)
+        (OUT / spec["file_name"].replace(".pdf", ".json")).write_text(
+            json.dumps(spec, indent=1), encoding="utf-8", newline="\n"
+        )
     print(f"Wrote {len(specs)} specs to {OUT}")
     gold = []
     for key, variants in NAMES.items():
@@ -695,7 +700,7 @@ def main() -> None:
             gold.append({"category": category, "members": names})
     gold_path = ROOT / "evals" / "datasets" / "matching_gold.json"
     gold_path.parent.mkdir(parents=True, exist_ok=True)
-    gold_path.write_text(json.dumps(gold, indent=1), encoding="utf-8")
+    gold_path.write_text(json.dumps(gold, indent=1), encoding="utf-8", newline="\n")
     print(f"Wrote {len(gold)} gold equivalence groups to {gold_path}")
 
 

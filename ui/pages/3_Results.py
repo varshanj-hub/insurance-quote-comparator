@@ -23,7 +23,7 @@ if summary:
                     "Insurer": s["label"],
                     "Declined": s["declined"],
                     "Gross (calculated)": s["gross_calculated"],
-                    "Currency": s["currency"],
+                    "Currency": s["currency"] or "-",
                     "Extensions": f"{s['coverage_provided']}/{s['coverage_total']}",
                     "Terrorism": s["terrorism_covered"],
                     "Storm deductible": s["storm_deductible"],

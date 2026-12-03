@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Answer key: a premium for cover that is not offered is null (not 0), and a declined quote has no currency
+  (null). Extraction treats a blank currency as not stated; validation, comparison, the portfolio and the
+  Excel/Word outputs show null as "-" and never as 0 or "None". The PDFs are unchanged (same rendered text).
+- `tools/synthetic/build_specs.py` writes LF line endings on Windows too.
 - Resilience: a quote whose PDF cannot be processed gets a critical QUOTE_FAILED flag and the other quotes
   continue; submissions left 'processing' by a restart are marked failed at startup; failed submissions can be
   retried (`POST /submissions/{id}/retry`, Review page button, `qc retry`).

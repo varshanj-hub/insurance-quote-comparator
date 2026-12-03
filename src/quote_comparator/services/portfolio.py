@@ -38,7 +38,7 @@ def build(client_name: str, submissions: list[Submission]) -> Portfolio:
                 continue
             entry.buildings_quoted.append(s.building_name)
             entry.total_gross_premium += snap.gross_calculated or 0.0
-            if snap.currency not in entry.currencies:
+            if snap.currency and snap.currency not in entry.currencies:
                 entry.currencies.append(snap.currency)
     for entry in table.values():
         entry.quoted_everything = len(entry.buildings_quoted) == len(buildings)

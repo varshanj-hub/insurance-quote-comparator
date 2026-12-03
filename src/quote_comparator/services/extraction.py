@@ -30,7 +30,9 @@ def to_quote(
 ) -> Quote:
     data = extracted.model_dump()
     data["insurer"] = " ".join(extracted.insurer.split())
-    data["currency"] = (extracted.currency or "AED").upper().strip()
+    currency = (extracted.currency or "").upper().strip() or None
+    # A quote with terms always has a currency (AED if none is printed); a decline has none.
+    data["currency"] = currency if extracted.status == "declined" else (currency or "AED")
     quote = Quote(
         **data,
         submission_id=submission_id,

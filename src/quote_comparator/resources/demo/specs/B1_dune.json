@@ -45,7 +45,7 @@
   "premium": {
    "base_rate": 0.00105,
    "base_premium": 12600.0,
-   "terrorism_premium": 0.0,
+   "terrorism_premium": null,
    "net_premium": 12600.0,
    "vat": 630.0,
    "fees": 50.0,

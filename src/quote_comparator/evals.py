@@ -65,7 +65,7 @@ def compare_extraction(expected: ExtractedQuote, actual: ExtractedQuote, score: 
     for f in ("insurer", "status", "reference", "revision", "currency", "validity_days", "total_sum_insured"):
         score.add(_norm(getattr(expected, f)) == _norm(getattr(actual, f)), f"{prefix}:{f}")
     if expected.premium:
-        for f in expected.premium.model_fields:
+        for f in type(expected.premium).model_fields:
             got = getattr(actual.premium, f) if actual.premium else None
             score.add(_norm(getattr(expected.premium, f)) == _norm(got), f"{prefix}:premium.{f}")
     got_ded = {_norm(d.peril): _norm(d.term.wording) for d in actual.deductibles}
