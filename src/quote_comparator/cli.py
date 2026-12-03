@@ -1,4 +1,4 @@
-"""Command line: qc demo | process | status | ask | eval | serve | reset"""
+"""Command line: qc demo | process | retry | status | ask | eval | dev | serve | reset"""
 
 from __future__ import annotations
 
@@ -160,10 +160,39 @@ def run_eval(output: Annotated[Path | None, typer.Option(help="Write the JSON re
 
 
 @cli.command()
-def serve(host: str = "0.0.0.0", port: int = 8000) -> None:
-    """Run the API server."""
+def dev(
+    api_port: Annotated[int | None, typer.Option(help="Preferred API port (default: API_PORT, 8010)")] = None,
+    ui_port: Annotated[int | None, typer.Option(help="Preferred UI port (default: UI_PORT, 8501)")] = None,
+) -> None:
+    """Run the API and the UI together on 127.0.0.1 (next free port if one is busy). Ctrl+C stops both."""
+    from quote_comparator import devserver
+    from quote_comparator.settings import get_settings
+
+    s = get_settings()
+    try:
+        code = devserver.run_dev(api_port or s.api_port, ui_port or s.ui_port, say=lambda m: typer.echo(m))
+    except devserver.DevServerError as exc:
+        typer.echo(f"ERROR: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    raise typer.Exit(code)
+
+
+@cli.command()
+def serve(
+    host: Annotated[str, typer.Option(help="0.0.0.0 to accept connections from other machines")] = "127.0.0.1",
+    port: Annotated[int | None, typer.Option(help="Default: API_PORT (8010)")] = None,
+) -> None:
+    """Run the API server only (see `qc dev` for API + UI)."""
     import uvicorn
 
+    from quote_comparator import devserver
+    from quote_comparator.settings import get_settings
+
+    port = port or get_settings().api_port
+    if host in ("127.0.0.1", "localhost") and not devserver.port_is_free(port):
+        typer.echo(f"ERROR: port {port} is already in use. Choose another with --port or API_PORT.", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"API on http://{host}:{port}  (docs: /docs, health: /health)")
     uvicorn.run("quote_comparator.api.main:app", host=host, port=port)
 
 

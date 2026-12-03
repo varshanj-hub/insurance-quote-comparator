@@ -1,4 +1,4 @@
-.PHONY: install lint test check eval demo api ui up down data reset
+.PHONY: install lint test check eval demo dev api ui up down data reset
 
 install:          ## install all dependencies
 	uv sync --all-extras
@@ -20,11 +20,14 @@ eval:             ## evaluation report -> evals/reports/latest.json
 demo:             ## process the 4 demo buildings from the command line
 	uv run qc demo
 
-api:              ## run the API locally on :8000
-	uv run uvicorn quote_comparator.api.main:app --reload --port 8000
+dev:              ## run the API and the UI together on 127.0.0.1 (ports from .env; Ctrl+C stops both)
+	uv run qc dev
 
-ui:               ## run the Streamlit UI locally on :8501
-	cd ui && uv run streamlit run app.py
+api:              ## run only the API locally on 127.0.0.1:8010 (API_PORT)
+	uv run qc serve
+
+ui:               ## run only the Streamlit UI (expects the API at API_URL)
+	uv run streamlit run ui/app.py --server.address 127.0.0.1
 
 up:               ## full stack in Docker (Postgres, API, UI)
 	docker compose up --build -d
