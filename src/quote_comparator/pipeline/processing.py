@@ -12,6 +12,7 @@ import operator
 from pathlib import Path
 from typing import Annotated, Any, TypedDict
 
+from langgraph.errors import GraphBubbleUp
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send, interrupt
 
@@ -39,6 +40,20 @@ from quote_comparator.services.rendering import excel, word
 
 log = observability.get_logger(__name__)
 MAX_EXTRACTION_ATTEMPTS = 2
+QUOTE_FAILED = "QUOTE_FAILED"
+
+
+def quote_failed_flag(file_name: str, exc: Exception) -> Flag:
+    """Critical flag for a quote whose PDF could not be processed (blocks approval until a broker resolves it)."""
+    log.warning("quote_failed", file=file_name, error=str(exc))
+    observability.record_metric("quote_failed", 1)
+    reason = " ".join(str(exc).split())[:300] or type(exc).__name__
+    return Flag(
+        code=QUOTE_FAILED,
+        severity=Severity.CRITICAL,
+        message=f"'{file_name}' could not be processed and is not in the comparison: {reason}",
+        insurer=file_name,
+    )
 
 
 class SubmissionState(TypedDict, total=False):
@@ -180,12 +195,26 @@ def build_processing_graph(deps: PipelineDeps, checkpointer: Any) -> Any:
     def quote_branch(state: BranchState) -> dict[str, Any]:
         # run the per-quote subgraph and hand back only its results (parallel branches must not
         # write shared keys such as submission_id)
-        out = branch.invoke(state, {"recursion_limit": 20})
+        try:
+            out = branch.invoke(state, {"recursion_limit": 20})
+        except GraphBubbleUp:
+            raise  # LangGraph control flow, not an error
+        except Exception as exc:
+            # one bad PDF (unreadable, LLM error, quota) must not sink the other quotes: record it and go on
+            return {"branch_flags": [quote_failed_flag(state["file"]["name"], exc).model_dump(mode="json")]}
         return {"quote_ids": out.get("quote_ids", []), "branch_flags": out.get("branch_flags", [])}
 
     def consolidate(state: SubmissionState) -> dict[str, Any]:
         sub = _sub(deps, state["submission_id"])
         ids = set(state.get("quote_ids", []))
+        failed = [Flag.model_validate(f) for f in state.get("branch_flags", []) if f["code"] == QUOTE_FAILED]
+        if not ids:
+            raise RuntimeError(
+                f"None of the {len(state.get('files', []))} quotes could be processed. "
+                + " ".join(f.message for f in failed)
+            )
+        # quotes saved by a branch that later failed (or by an earlier attempt) are not part of this run
+        deps.quotes.delete_for_submission(sub.submission_id, keep=ids)
         quotes = [
             q for q in deps.quotes.for_submission(sub.submission_id, include_superseded=True) if q.quote_id in ids
         ]

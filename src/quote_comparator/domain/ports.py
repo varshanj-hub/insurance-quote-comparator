@@ -56,6 +56,10 @@ class QuoteRepository(Protocol):
 
     def by_hash(self, file_hash: str) -> Quote | None: ...
 
+    def delete_for_submission(self, submission_id: str, keep: set[str] | None = None) -> int:
+        """Delete the submission's quotes except the ids in `keep`. Returns the number deleted."""
+        ...
+
 
 class ClauseLibrary(Protocol):
     def groups(self) -> list[ClauseGroup]: ...

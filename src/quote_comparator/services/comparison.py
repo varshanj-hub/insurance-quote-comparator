@@ -234,7 +234,11 @@ def build(
                 cells.append(Cell(text=f"{prefix}{f.message}", status=status))  # type: ignore[arg-type]
             else:
                 cells.append(Cell(text="", status="empty"))
-        add("Flags", f"{f.severity.value.upper()} - {f.code}", cells, note=f.resolution or "")
+        note = f.resolution or ""
+        if f.quote_id is None and f.insurer is not None:
+            # e.g. a quote that could not be processed: it has no column, so the message goes in the note
+            note = f"{f.insurer}: {f.message}" + (f" | Resolution: {f.resolution}" if f.resolution else "")
+        add("Flags", f"{f.severity.value.upper()} - {f.code}", cells, note=note)
     return ComparisonMatrix(columns=columns, rows=rows, scenario_losses=scenario_losses)
 
 

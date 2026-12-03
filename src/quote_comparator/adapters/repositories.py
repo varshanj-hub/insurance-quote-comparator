@@ -92,6 +92,13 @@ class SqlQuoteRepository:
             items = [Quote.model_validate(r[0]) for r in conn.execute(stmt)]
         return sorted(items, key=lambda q: (q.insurer, q.revision))
 
+    def delete_for_submission(self, submission_id: str, keep: set[str] | None = None) -> int:
+        stmt = delete(db.quotes).where(db.quotes.c.submission_id == submission_id)
+        if keep:
+            stmt = stmt.where(db.quotes.c.quote_id.not_in(keep))
+        with self._lock, self.engine.begin() as conn:
+            return conn.execute(stmt).rowcount
+
     def by_hash(self, file_hash: str) -> Quote | None:
         with self.engine.connect() as conn:
             row = conn.execute(select(db.quotes.c.data).where(db.quotes.c.file_hash == file_hash).limit(1)).first()
