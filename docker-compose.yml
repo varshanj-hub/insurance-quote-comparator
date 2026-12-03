@@ -42,6 +42,8 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      args:
+        UV_COMPILE_BYTECODE: ${UV_COMPILE_BYTECODE:-1}  # 0 on low-memory machines
     pull_policy: build
     command: ["uvicorn", "quote_comparator.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:

@@ -4,9 +4,11 @@ FROM python:3.12-slim AS base
 # Parallel installs + bytecode compilation of ~100 packages peak at several GB. On a small Docker Desktop VM that
 # crashed the VM mid-build, so parallelism is capped (override with --build-arg UV_CONCURRENT_INSTALLS=8).
 ARG UV_CONCURRENT_INSTALLS=2
+# Precompiling .pyc speeds up container start; set to 0 on machines with little free memory.
+ARG UV_COMPILE_BYTECODE=1
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    UV_COMPILE_BYTECODE=1 \
+    UV_COMPILE_BYTECODE=${UV_COMPILE_BYTECODE} \
     UV_CONCURRENT_INSTALLS=${UV_CONCURRENT_INSTALLS} \
     UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/app/.venv
