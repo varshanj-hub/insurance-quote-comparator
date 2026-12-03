@@ -69,48 +69,70 @@ NAMES: dict[str, dict[str, str]] = {
         "*": "Debris Removal & Demolition Costs",
         "B": "Removal of Debris",
         "D": "Removal of Debris Clause",
+        "E": "Removal of Debris Clause",
     },
     "fees": {
         "*": "Architects', Surveyors' & Consulting Engineers' Fees",
         "B": "Professional Fees",
         "D": "Professional Fees Clause",
+        "E": "Professional Fees",
     },
     "brigade": {
         "*": "Fire Brigade & Extinguishing Expenses",
         "B": "Fire Brigade Charges",
         "D": "Fire Fighting Expenses",
+        "E": "Fire Fighting Expenses",
     },
     "capital": {"*": "Capital Additions Clause"},
-    "temp_removal": {"*": "Temporary Removal Clause", "D": "Property Temporarily Removed"},
+    "temp_removal": {
+        "*": "Temporary Removal Clause",
+        "D": "Property Temporarily Removed",
+        "E": "Property Temporarily Removed",
+    },
     "glass": {
         "*": "Plate Glass & Sanitary Fittings",
         "B": "Breakage of Glass",
         "C": "Accidental Damage to Fixed Glass & Sanitary Ware",
         "D": "Breakage of Glass",
+        "E": "Breakage of Glass",
     },
-    "locks": {"*": "Locks & Keys Replacement", "D": "Replacement of Locks & Keys"},
-    "public_auth": {"*": "Public Authorities Clause", "D": "Local Authorities Clause"},
+    "locks": {"*": "Locks & Keys Replacement", "D": "Replacement of Locks & Keys", "E": "Replacement of Locks & Keys"},
+    "public_auth": {"*": "Public Authorities Clause", "D": "Local Authorities Clause", "E": "Local Authorities Clause"},
     "reinstatement": {"*": "Reinstatement Value Clause"},
     "hours72": {"*": "72 Hours Clause"},
     "designation": {"*": "Designation of Property Clause"},
     "workmen": {"*": "Workmen's Clause"},
-    "loss_payee": {"*": "Loss Payee / Mortgagee Clause", "B": "Mortgagee Clause", "D": "Loss Payee Clause"},
+    "loss_payee": {
+        "*": "Loss Payee / Mortgagee Clause",
+        "B": "Mortgagee Clause",
+        "D": "Loss Payee Clause",
+        "E": "Mortgagee Clause",
+    },
     "eo": {"*": "Errors & Omissions Clause"},
     "primary": {"*": "Primary & Non-Contributory Clause"},
     "terror": {
         "*": "Sabotage & Terrorism Extension",
         "B": "Terrorism & Sabotage Cover",
         "D": "Sabotage and Terrorism",
+        "E": "Terrorism & Sabotage Cover",
     },
-    "expediting": {"*": "Expediting Expenses", "D": "Express Delivery & Expediting Costs"},
-    "stock_seasonal": {"*": "Stock Seasonal Increase Clause", "D": "Peak Season Stock Increase"},
+    "expediting": {
+        "*": "Expediting Expenses",
+        "D": "Express Delivery & Expediting Costs",
+        "E": "Express Delivery & Expediting Costs",
+    },
+    "stock_seasonal": {
+        "*": "Stock Seasonal Increase Clause",
+        "D": "Peak Season Stock Increase",
+        "E": "Peak Season Stock Increase",
+    },
     "auto_reinstatement": {"*": "Automatic Reinstatement of Sum Insured"},
     # warranties
     "w_fire": {"*": "Fire Protection & Civil Defence Warranty"},
-    "w_stillage": {"*": "Stillage / Pallet Warranty", "B": "Pallet Warranty"},
+    "w_stillage": {"*": "Stillage / Pallet Warranty", "B": "Pallet Warranty", "E": "Pallet Warranty"},
     "w_housekeeping": {"*": "Housekeeping & Storage Warranty"},
     "w_hazard": {"*": "No Hazardous Goods Warranty"},
-    "w_security": {"*": "Security & Watchman Warranty", "B": "Security Warranty"},
+    "w_security": {"*": "Security & Watchman Warranty", "B": "Security Warranty", "E": "Security Warranty"},
     "w_hotworks": {"*": "Hot Works Permit Warranty"},
     "w_electrical": {"*": "Electrical Maintenance Warranty"},
     "w_sprinkler": {"*": "Sprinkler Warranty"},
@@ -127,7 +149,7 @@ NAMES: dict[str, dict[str, str]] = {
     "x_terror": {"*": "Sabotage & Terrorism Exclusion (Absolute)"},
     "x_basement": {"*": "Basement Flood Exclusion"},
     # subjectivities
-    "s_survey": {"*": "Pre-Risk Engineering Survey", "B": "Risk Survey"},
+    "s_survey": {"*": "Pre-Risk Engineering Survey", "B": "Risk Survey", "E": "Risk Survey"},
     "s_kyc": {"*": "KYC & Property Documentation"},
     "s_claims": {"*": "Claims Experience"},
     "s_ppw": {"*": "Premium Payment Warranty (PPW)"},
@@ -488,6 +510,75 @@ def profile_marina(cur: str) -> dict[str, Any]:
     return p
 
 
+def profile_saffron(cur: str) -> dict[str, Any]:
+    """Held-out insurer: rendered only in the 'columns' layout (two columns, split tables, footnotes)."""
+    return {
+        "insurer": "Saffron Coast Insurance Co.",
+        "dialect": "E",
+        "layout": "columns",
+        "wording": "LM7 Property All Risks Wording (2026 edition)",
+        "validity": 21,
+        "terror": True,
+        "deductibles": [
+            ("Fire, Lightning, Explosion", NIL),
+            ("Storm, Flood & Water Damage", ded_flat(cur, 12_500)),
+            ("Theft following forcible entry", ded_flat(cur, 5_000)),
+            ("All Other Perils", ded_flat(cur, 5_000)),
+            ("Sabotage & Terrorism", ded_pct(cur, 0.05, 25_000)),
+        ],
+        "extensions": {
+            "debris": pct_claim(cur, 0.10, 600_000),
+            "fees": pct_claim(cur, 0.075, 150_000),
+            "brigade": flat(cur, 200_000),
+            "capital": pct_si(0.10, "Total Sum Insured, subject to declaration within 30 days"),
+            "temp_removal": pct_si(0.10, "Contents Sum Insured excluding stock"),
+            "glass": flat(cur, 30_000),
+            "locks": flat(cur, 10_000),
+            "public_auth": included("Included up to 10% of the claim"),
+            "reinstatement": included(),
+            "hours72": included("Included for Storm, Flood and Earthquake"),
+            "designation": included(),
+            "loss_payee": included(),
+            "eo": included(),
+            "terror": included("Included - additional premium as shown in the premium build-up"),
+            "expediting": flat(cur, 75_000),
+            "stock_seasonal": {
+                "wording": "Stock Sum Insured increased by 15% from 01 December to 31 January",
+                "kind": "other",
+                "rate": 0.15,
+            },
+            "auto_reinstatement": included("Included, subject to pro-rata additional premium"),
+        },
+        "warranties": {
+            "w_fire": "Valid Civil Defence certificate and Hassantuk connection",
+            "w_stillage": "Stock stored at least 10 cm above floor level",
+            "w_housekeeping": "Gangways clear; no storage within 1 m of electrical panels",
+            "w_hazard": "No Class 1-9 dangerous goods unless declared and endorsed",
+            "w_security": "Guards outside working hours and a monitored intruder alarm",
+            "w_hotworks": "Hot Work Permit system in force",
+            "w_electrical": "Annual electrical inspection by a DEWA-approved contractor",
+        },
+        "exclusions": [
+            "x_disease",
+            "x_cyber",
+            "x_sanctions",
+            "x_war",
+            "x_wear",
+            "x_breakdown",
+            "x_shortage",
+            "x_bi",
+            "x_open",
+            "x_basement",
+        ],
+        "subjectivities": {
+            "s_survey": "Satisfactory survey within 30 days of inception",
+            "s_kyc": "Trade Licence, Ejari / Title Deed and Civil Defence certificate before issuance",
+            "s_claims": "Favourable 3-year claims experience letter",
+            "s_ppw": "100% of gross premium within 30 days of inception",
+        },
+    }
+
+
 PROFILES = {
     "falcon": profile_falcon,
     "dune": profile_dune,
@@ -495,6 +586,7 @@ PROFILES = {
     "pearl": profile_pearl,
     "sandstone": profile_sandstone,
     "marina": profile_marina,
+    "saffron": profile_saffron,
 }
 
 USD_RATE = 3.6725
@@ -622,6 +714,8 @@ def all_specs() -> list[dict[str, Any]]:
         # Building 1: classic three-way comparison; Oasis Shield's stated gross premium is wrong by AED 60
         make_quote("B1", "falcon", ref="FCI/PAR/2026/00148", rate=0.00125, issue_date="03 December 2026"),
         make_quote("B1", "dune", ref="DLG/PAR/26/3391", rate=0.00105, issue_date="01 December 2026"),
+        # Saffron Coast uses the second held-out layout ("columns"); never used for prompt tuning
+        make_quote("B1", "saffron", ref="SCI/PP/26/7713", rate=0.0016, issue_date="02 December 2026"),
         make_quote(
             "B1",
             "oasis",
@@ -654,6 +748,7 @@ def all_specs() -> list[dict[str, Any]]:
             extras={"note": "Stock is excluded from this quotation."},
         ),
         make_quote("B3", "pearl", ref="PGA/UW/PAR/2611-215", rate=0.00118, issue_date="02 December 2026"),
+        make_quote("B3", "saffron", ref="SCI/PP/26/7740", rate=0.00135, issue_date="01 December 2026"),
         # Building 4: Marina Mutual quotes in USD; Sandstone's PDF hides a prompt-injection instruction
         make_quote("B4", "falcon", ref="FCI/PAR/2026/00163", rate=0.0009, issue_date="03 December 2026"),
         make_quote(

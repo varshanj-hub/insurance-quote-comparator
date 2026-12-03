@@ -24,7 +24,9 @@ from quote_comparator.domain.models import ExtractedQuote, ParsedDocument, Submi
 from quote_comparator.services import ingestion, parsing
 from quote_comparator.settings import Settings
 
-HELD_OUT_LAYOUTS = {"letter"}
+# Layouts never used when writing or tuning prompts. "letter" was held out first, but REPORT-2's prompt v2 fix was
+# made after seeing results that included it, so "columns" (added later, never looked at for tuning) is the strict one.
+HELD_OUT_LAYOUTS = {"letter", "columns"}
 PLANTED = [
     ("Building 1 - Al Quoz Warehouse & Showroom", "PREMIUM_MISMATCH", "Oasis Shield"),
     ("Building 2 - Jebel Ali Logistics Hub", "DECLINED", "Marina Mutual"),
@@ -81,6 +83,8 @@ def eval_extraction(c: Container) -> dict[str, Any]:
 
     root = resources.files("quote_comparator.resources.demo")
     overall, seen, held, located = Score(), Score(), Score(), Score()
+    by_layout: dict[str, Score] = {}
+    located_by_layout: dict[str, Score] = {}
     for item in sorted(root.joinpath("specs").iterdir(), key=lambda p: p.name):
         if not item.name.endswith(".json"):
             continue
@@ -90,7 +94,7 @@ def eval_extraction(c: Container) -> dict[str, Any]:
         expected = ExtractedQuote.model_validate(spec["quote"])
         actual = c.deps.llm.extract_quote(doc)
         bucket = held if spec["layout"] in HELD_OUT_LAYOUTS else seen
-        for s in (overall, bucket):
+        for s in (overall, bucket, by_layout.setdefault(spec["layout"], Score())):
             compare_extraction(expected, actual, s, spec["file_name"])
         if actual.status == "quoted":
             from quote_comparator.services.extraction import to_quote
@@ -98,15 +102,28 @@ def eval_extraction(c: Container) -> dict[str, Any]:
             q = to_quote(actual, doc, submission_id="eval", source_file=spec["file_name"])
             refs = [d.source for d in q.deductibles] + [cl.source for cl in q.clauses]
             for r in refs:
-                located.add(bool(r and r.found), spec["file_name"])
+                for s in (located, located_by_layout.setdefault(spec["layout"], Score())):
+                    s.add(bool(r and r.found), spec["file_name"])
     return {
         "provider": c.deps.llm.name,
         "field_accuracy_pct": overall.pct,
         "seen_layouts_pct": seen.pct,
         "held_out_layout_pct": held.pct,
+        "by_layout": {
+            name: {
+                "pct": sc.pct,
+                "correct": sc.correct,
+                "fields": sc.total,
+                "held_out": name in HELD_OUT_LAYOUTS,
+                "source_located_pct": located_by_layout[name].pct if name in located_by_layout else None,
+            }
+            for name, sc in sorted(by_layout.items())
+        },
         "fields_checked": overall.total,
         "source_located_pct": located.pct,
         "misses": overall.misses[:25],
+        # every miss on a held-out layout, so a poor result can be reported in full
+        "held_out_misses": held.misses,
         "note": "Offline mode reads the answer key; use LLM_PROVIDER=gemini for a real extraction score."
         if c.deps.llm.name == "offline"
         else "",

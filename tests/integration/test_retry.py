@@ -51,7 +51,7 @@ def test_interrupted_submission_is_marked_failed_then_retried(container: Contain
     assert app.recover_interrupted(container, datetime.now(UTC)) == []  # idempotent
 
     sub, files = app.retry(container, sid, actor="ali")
-    assert sub.status == SubmissionStatus.PROCESSING and sub.error is None and len(files) == 3
+    assert sub.status == SubmissionStatus.PROCESSING and sub.error is None and len(files) == len(demo_files[B1])
     done = app.process(container, sid, files)
     assert done.status == SubmissionStatus.NEEDS_REVIEW
     actions = [e.action for e in container.deps.audit.events(sid)]
@@ -79,7 +79,7 @@ def test_retry_starts_from_scratch(container: Container, demo_files, monkeypatch
     assert container.deps.quotes.for_submission(sid, include_superseded=True) == []
     done = app.process(container, sid, files)
     assert done.status == SubmissionStatus.NEEDS_REVIEW, done.error
-    assert len(container.deps.quotes.for_submission(sid, include_superseded=True)) == 3  # no duplicates
+    assert len(container.deps.quotes.for_submission(sid, include_superseded=True)) == len(stored)  # no duplicates
 
 
 def test_only_failed_submissions_can_be_retried(container: Container, demo_files) -> None:  # type: ignore[no-untyped-def]

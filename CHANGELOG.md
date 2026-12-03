@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Second held-out layout `columns` (two-column pages, tables split across columns and pages, validity and
+  currency given only in footnotes) for a new fictional insurer, Saffron Coast, quoting Buildings 1 and 3
+  (16 quotes in total). `qc eval` marks it held out and reports accuracy and source location per layout, plus
+  every held-out miss. Known limitation: source location finds 5-6 values per two-column PDF less than the
+  other layouts (strict xfail test).
 - Checkpointer: with a PostgreSQL `DATABASE_URL` the review checkpoints are stored in PostgreSQL
   (`langgraph-checkpoint-postgres`, in the `postgres` extra) instead of a SQLite file in `DATA_DIR`; local runs
   keep SQLite. Alembic ignores LangGraph's checkpoint tables.

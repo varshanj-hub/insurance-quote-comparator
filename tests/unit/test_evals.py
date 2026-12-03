@@ -109,3 +109,19 @@ def test_chat_dataset_keeps_every_expectation() -> None:
         assert it.get("expect"), it["question"]
         sets = evals.expectation_sets(it)  # validates the alternatives
         assert all(len(s) >= len(it["expect"]) for s in sets[1:]), it["question"]
+
+
+def test_extraction_eval_reports_each_layout_and_marks_both_held_out_layouts(tmp_path: Path) -> None:
+    from quote_comparator.bootstrap import build_container
+
+    c = build_container(Settings(llm_provider="offline", data_dir=tmp_path, database_url=""))
+    try:
+        report = evals.eval_extraction(c)
+    finally:
+        c.close()
+    layouts = report["by_layout"]
+    assert set(layouts) == {"classic", "tabular", "parts", "decline", "letter", "columns"}
+    assert {name for name, v in layouts.items() if v["held_out"]} == {"letter", "columns"}
+    assert sum(v["fields"] for v in layouts.values()) == report["fields_checked"]
+    assert report["held_out_misses"] == []  # offline mode reads the answer key
+    assert layouts["classic"]["source_located_pct"] == 100.0

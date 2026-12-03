@@ -69,7 +69,7 @@ def main(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False) -> N
 def demo(
     auto_review: Annotated[bool, typer.Option(help="Confirm matches and acknowledge flags automatically")] = True,
 ) -> None:
-    """Process the 4 bundled demo buildings (14 synthetic quotes)."""
+    """Process the 4 bundled demo buildings (16 synthetic quotes)."""
     c = get_container()
     for building, files in svc.demo_files().items():
         sub, stored = svc.create_submission(

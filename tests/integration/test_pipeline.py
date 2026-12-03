@@ -59,7 +59,7 @@ def test_duplicate_file_reuses_extraction(container, demo_files):
     _start(container, demo_files, B1)
     calls_before = container.metrics.summary().get("dedupe_hit", {}).get("count", 0)
     _start(container, demo_files, B1)
-    assert container.metrics.summary()["dedupe_hit"]["count"] == calls_before + 3
+    assert container.metrics.summary()["dedupe_hit"]["count"] == calls_before + len(demo_files[B1])  # every file
 
 
 def test_revision_and_sum_insured_mismatch(container, demo_files):

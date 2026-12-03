@@ -42,19 +42,19 @@ def test_one_bad_pdf_is_flagged_and_the_other_quotes_continue(container: Contain
     failed = [f for f in sub.flags if f.code == processing.QUOTE_FAILED]
     assert len(failed) == 1 and failed[0].insurer == "Unknown_Insurer.pdf" and failed[0].open
     assert "could not be processed" in failed[0].message and "Offline demo mode" in failed[0].message
-    assert len(container.deps.quotes.for_submission(sid)) == 3
+    assert len(container.deps.quotes.for_submission(sid)) == len(demo_files[B1])  # every good quote kept
 
-    # the critical flag blocks approval until a broker resolves it; then the draft is built from the 3 good quotes
+    # the critical flag blocks approval until a broker resolves it; then the draft is built from the good quotes
     done = app.submit_review(
         container,
         sid,
         groups={g.group_id: True for g in sub.pending_groups()},
-        flags={f.flag_id: "Insurer asked to resend; comparing the other three" for f in sub.open_critical_flags()},
+        flags={f.flag_id: "Insurer asked to resend; comparing the others" for f in sub.open_critical_flags()},
         actor="ali",
         role="reviewer",
     )
     assert done.status == SubmissionStatus.DRAFT_READY, done.error
-    assert done.comparison is not None and len(done.comparison.columns) == 3
+    assert done.comparison is not None and len(done.comparison.columns) == len(demo_files[B1])  # bad PDF has none
     notes = [c.value for row in load_workbook(done.outputs["excel"])["Comparison"].iter_rows() for c in row]
     assert any(isinstance(v, str) and "Unknown_Insurer.pdf" in v and "could not be processed" in v for v in notes)
 

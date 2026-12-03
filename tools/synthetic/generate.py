@@ -1,7 +1,9 @@
 """Render the synthetic quote specs into realistic PDF quotation slips (ReportLab), one layout per insurer style.
 
 Layouts: classic (numbered sections, lists), tabular (tables everywhere), parts (Part A-H, premium after
-extensions), letter (prose letter - held out from prompt tuning), decline (short letter).
+extensions), letter (prose letter - held out from prompt tuning), decline (short letter), columns (two-column
+pages, tables split across columns and pages, values given only in footnotes - a second held-out layout, never
+used for prompt tuning).
 Run:  uv run python tools/synthetic/generate.py
 """
 
@@ -17,9 +19,14 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import (
+    BaseDocTemplate,
+    Frame,
+    FrameBreak,
     KeepTogether,
     ListFlowable,
     ListItem,
+    NextPageTemplate,
+    PageTemplate,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -376,6 +383,174 @@ def layout_decline(spec: dict[str, Any]) -> list[Any]:
     ]
 
 
+# ---------------------------------------------------------------- layout: columns (second held-out layout)
+COL_GAP = 8 * mm
+FOOTNOTE_BAND = 22 * mm  # page 1 reserves space above the footer for the footnotes
+
+
+def _sup(n: int) -> str:
+    return f"<super>{n}</super>"
+
+
+def _page1_footnotes(spec: dict[str, Any]) -> list[str]:
+    q = spec["quote"]
+    return [
+        f"1 This proposal is open for acceptance for {q['validity_days']} days from the date of issue; thereafter it "
+        "lapses unless extended by us in writing.",
+        f"2 Local currency means {_currency_name(q['currency'])} ({q['currency']}). Every amount in this proposal is "
+        "expressed in local currency.",
+    ]
+
+
+def _currency_name(code: str) -> str:
+    return {"AED": "UAE Dirhams", "USD": "US Dollars"}.get(code, code)
+
+
+def layout_columns(spec: dict[str, Any]) -> tuple[list[Any], list[Any]]:
+    """Returns (full-width header, two-column body)."""
+    q, _cur = _common(spec)
+    pr = q["premium"]
+    narrow = 81  # mm, one column
+    header: list[Any] = [
+        P(q["insurer"].upper(), SMALL),
+        P("Property Insurance Proposal", H1),
+        table(
+            [
+                ["Proposal No.", q["reference"], "Issued", q["issue_date"]],
+                ["Proposer", q["insured_name"], "Acceptance", f"Open for acceptance{_sup(1)}"],
+                ["Situation", q["risk_location"], "Figures", f"In local currency{_sup(2)}"],
+            ],
+            [26, 76, 24, 44],
+            header=False,
+        ),
+    ]
+    perils = []
+    for i, d in enumerate(q["deductibles"]):
+        mark = _sup(3) if i == 1 else ""  # endnote marker on the second peril
+        perils.append([f"{d['peril']}{mark}", d["term"]["wording"]])
+    extensions = []
+    for i, c in enumerate(_clauses(q, "extension")):
+        mark = _sup(4) if i == 0 else ""  # endnote marker on the first extension
+        extensions.append([f"{c['name']}{mark}", c["wording"]])
+    body: list[Any] = [
+        P("The proposer and the risk", H2),
+        table(
+            [
+                ["Business", spec["occupancy"]],
+                ["Period", f"{q['period_months']} months"],
+                ["Wording", q["policy_wording"]],
+                ["Valuation", q["valuation_basis"]],
+            ],
+            [24, narrow - 24],
+            header=False,
+        ),
+        P("Schedule of values", H2),
+        table(
+            [["Insured property", "Value"]]
+            + [[it["description"], f"{it['amount']:,.2f}"] for it in q["sums_insured"]]
+            + [["Total sum insured", f"{q['total_sum_insured']:,.2f}"]],
+            [narrow - 27, 27],
+        ),
+        P("Excesses (each and every loss)", H2),
+        table([["Peril", "Excess"]] + perils, [34, narrow - 34]),
+        P("Endorsements and extensions", H2),
+        table([["Endorsement", "Limit / terms"]] + extensions, [36, narrow - 36]),
+        P("Warranties", H2),
+        table(
+            [["Warranty", "Requirement"]] + [[c["name"], c["wording"]] for c in _clauses(q, "warranty")],
+            [34, narrow - 34],
+        ),
+        P("Premium build-up", H2),
+        table(
+            [
+                ["Element", "Amount"],
+                [f"Material damage at {_rate(q)} p.a. of the total sum insured", f"{pr['base_premium']:,.2f}"],
+                ["Terrorism loading", "-" if pr["terrorism_premium"] is None else f"{pr['terrorism_premium']:,.2f}"],
+                ["Net premium", f"{pr['net_premium']:,.2f}"],
+                ["VAT (5%)", f"{pr['vat']:,.2f}"],
+                ["Issuance fee", f"{pr['fees']:,.2f}"],
+                ["Total payable", f"{pr['gross_premium']:,.2f}"],
+            ],
+            [narrow - 27, 27],
+        ),
+        P("What is not insured", H2),
+        bullets([c["name"] for c in _clauses(q, "exclusion")]),
+        P("Subject to", H2),
+        bullets([f"{c['name']}: {c['wording']}" for c in _clauses(q, "subjectivity")]),
+        P("Notes", H2),
+        P(
+            f"{_sup(3)} Storm and flood are as defined in the policy wording; the excess applies once to all loss "
+            "arising from one event within any 72 hours.",
+            SMALL,
+        ),
+        P(f"{_sup(4)} Debris removal costs are payable in addition to the sum insured of the affected item.", SMALL),
+        P(f"Property Underwriting, {q['insurer']}"),
+    ]
+    return header, body
+
+
+def _render_columns(spec: dict[str, Any], path: Path) -> Path:
+    width, height = A4
+    left, right, top, bottom = 18 * mm, 18 * mm, 14 * mm, 18 * mm
+    col_w = (width - left - right - COL_GAP) / 2
+    header_h = 46 * mm
+    body_top = height - top - header_h
+
+    def columns(y_bottom: float, y_top: float, prefix: str) -> list[Frame]:
+        return [
+            Frame(
+                left + i * (col_w + COL_GAP),
+                y_bottom,
+                col_w,
+                y_top - y_bottom,
+                id=f"{prefix}{i}",
+                leftPadding=0,
+                rightPadding=0,
+                topPadding=0,
+                bottomPadding=0,
+            )
+            for i in range(2)
+        ]
+
+    def first_page(canvas: Any, doc: Any) -> None:
+        _footer(canvas, doc)
+        canvas.saveState()
+        canvas.setFont("Helvetica", 7)
+        y = bottom + FOOTNOTE_BAND - 6 * mm
+        canvas.line(left, y + 4 * mm, left + 50 * mm, y + 4 * mm)
+        for note in _page1_footnotes(spec):
+            canvas.drawString(left, y, note)
+            y -= 3.6 * mm
+        canvas.restoreState()
+
+    first = PageTemplate(
+        id="first",
+        frames=[
+            Frame(left, body_top, width - left - right, header_h, id="header", leftPadding=0, rightPadding=0),
+            *columns(bottom + FOOTNOTE_BAND, body_top - 2 * mm, "p1c"),
+        ],
+        onPage=first_page,
+    )
+    later = PageTemplate(id="later", frames=columns(bottom, height - top, "c"), onPage=_footer)
+    doc = BaseDocTemplate(
+        str(path),
+        pagesize=A4,
+        leftMargin=left,
+        rightMargin=right,
+        topMargin=top,
+        bottomMargin=bottom,
+        title=f"{spec['quote']['insurer']} - {spec['building']}",
+        author="Synthetic demo data",
+        pageTemplates=[first, later],
+    )
+    header, body = layout_columns(spec)
+    story: list[Any] = [*header, NextPageTemplate("later"), FrameBreak(), *body, *_hidden(spec)]
+    story.append(Spacer(1, 6))
+    story.append(KeepTogether([P(FOOTER, CENTERED)]))
+    doc.build(story)
+    return path
+
+
 LAYOUTS = {
     "classic": layout_classic,
     "tabular": layout_tabular,
@@ -383,11 +558,14 @@ LAYOUTS = {
     "letter": layout_letter,
     "decline": layout_decline,
 }
+DOC_BUILDERS = {"columns": _render_columns}  # layouts that need their own page templates
 
 
 def render(spec: dict[str, Any], out_dir: Path) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / spec["file_name"]
+    if spec["layout"] in DOC_BUILDERS:
+        return DOC_BUILDERS[spec["layout"]](spec, path)
     doc = SimpleDocTemplate(
         str(path),
         pagesize=A4,

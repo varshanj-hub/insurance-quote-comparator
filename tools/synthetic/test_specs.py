@@ -9,8 +9,8 @@ PLANTED_PREMIUM_ERRORS = {"B1_oasis.json"}
 
 def test_specs_exist_and_cover_all_layouts():
     specs = [json.loads(p.read_text("utf-8")) for p in SPECS.glob("*.json")]
-    assert len(specs) == 14
-    assert {s["layout"] for s in specs} == {"classic", "tabular", "parts", "letter", "decline"}
+    assert len(specs) == 16
+    assert {s["layout"] for s in specs} == {"classic", "tabular", "parts", "letter", "decline", "columns"}
 
 
 def test_premium_and_sum_insured_arithmetic():

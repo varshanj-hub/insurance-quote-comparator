@@ -40,9 +40,12 @@ def test_matching_uses_library_then_suggests(b1_docs, memory_library):
     suggested = [g for g in groups if g.origin == "suggested"]
     assert suggested and all(not g.confirmed for g in suggested)
     debris = next(g for g in suggested if any("Debris" in m for m in g.members))
-    assert set(debris.members) == {"Debris Removal & Demolition Costs", "Removal of Debris"}
-    # 'Temporary Removal' must not be grouped with 'Removal of Debris'
-    assert not any("Temporary Removal Clause" in g.members and len(g.members) > 1 for g in groups)
+    assert set(debris.members) == {"Debris Removal & Demolition Costs", "Removal of Debris", "Removal of Debris Clause"}
+    # 'Temporary Removal' must not be grouped with 'Removal of Debris' (it is the same cover as
+    # 'Property Temporarily Removed', which the held-out insurer uses)
+    temp = next(g for g in groups if "Temporary Removal Clause" in g.members)
+    assert not any("Debris" in m for m in temp.members)
+    assert set(temp.members) == {"Temporary Removal Clause", "Property Temporarily Removed"}
 
 
 def test_confirmed_matches_are_saved_and_rejected_are_split(memory_library):
