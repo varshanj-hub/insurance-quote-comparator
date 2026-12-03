@@ -1,0 +1,20 @@
+# Changelog
+
+## Unreleased
+- Windows: `qc eval` no longer fails deleting its temporary SQLite files (connections are now closed); CLI output
+  is UTF-8 when piped or redirected; `qc reset` reports locked files instead of claiming success; LF line endings
+  enforced (`.gitattributes`, ruff `line-ending = "lf"`).
+- Concurrency: mutating use cases are serialized per submission (no lost updates, no double resume); SQLite uses
+  WAL + a 30 s busy timeout; the daily LLM call cap is enforced atomically in the database; LLM cache writes are
+  atomic and corrupt entries are ignored.
+- Security: uploads stored under unique, safe names (same-name uploads no longer overwrite each other); file-store
+  containment check compares paths, not string prefixes; upload reads are bounded by MAX_FILE_MB; MAX_PAGES is
+  now enforced; quote text can no longer become a live Excel formula; prompt delimiter tags in PDF text, file
+  names and notes are neutralised and flagged as injection.
+- Audit times are returned in UTC on SQLite as well as PostgreSQL.
+
+## 0.1.0 - 2026-12-03
+- First complete version: PDF parsing, LLM extraction (Gemini) with an offline demo model, source location,
+  validation, comparability checks, equivalent-name matching with a learning clause library, broker review
+  interrupt, Excel comparison and Word summary, cited Q&A, corrections, maker-checker approval, client
+  portfolio view, audit trail, metrics, FastAPI, Streamlit UI, CLI, Docker, CI, evaluations.

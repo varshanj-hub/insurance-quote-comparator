@@ -1,0 +1,342 @@
+{
+ "file_name": "B1_dune.pdf",
+ "building_key": "B1",
+ "building": "Building 1 - Al Quoz Warehouse & Showroom",
+ "client": "Al Noor Trading & Logistics LLC",
+ "occupancy": "Commercial office, showroom & storage of general non-hazardous goods",
+ "layout": "tabular",
+ "extras": {},
+ "quote": {
+  "insurer": "Dune Line General Insurance",
+  "status": "quoted",
+  "reference": "DLG/PAR/26/3391",
+  "revision": 1,
+  "issue_date": "01 December 2026",
+  "validity_days": 15,
+  "currency": "AED",
+  "insured_name": "Al Noor Trading & Logistics LLC",
+  "risk_location": "Plot 364-218, Al Quoz Industrial Area 3, Dubai, UAE",
+  "period_months": 12,
+  "policy_wording": "LM7 Property All Risks (Insurer's amended form)",
+  "valuation_basis": "Reinstatement value (buildings, contents, machinery); market value (stock)",
+  "sums_insured": [
+   {
+    "description": "Building & Civil Works",
+    "amount": 5000000.0
+   },
+   {
+    "description": "Interior Fit-Out, Partitions & Decorations",
+    "amount": 1200000.0
+   },
+   {
+    "description": "Plant, Machinery, HVAC & MEP Equipment",
+    "amount": 1500000.0
+   },
+   {
+    "description": "Furniture, Fixtures, Fittings & Office / IT Equipment",
+    "amount": 800000.0
+   },
+   {
+    "description": "Stock & Inventory",
+    "amount": 3500000.0
+   }
+  ],
+  "total_sum_insured": 12000000.0,
+  "premium": {
+   "base_rate": 0.00105,
+   "base_premium": 12600.0,
+   "terrorism_premium": 0.0,
+   "net_premium": 12600.0,
+   "vat": 630.0,
+   "fees": 50.0,
+   "gross_premium": 13280.0
+  },
+  "deductibles": [
+   {
+    "peril": "Fire & Allied Perils",
+    "term": {
+     "wording": "Nil",
+     "kind": "nil"
+    }
+   },
+   {
+    "peril": "Storm & Flood",
+    "term": {
+     "wording": "5% of loss, minimum AED 25,000/- each and every loss",
+     "kind": "percent_of_loss",
+     "rate": 0.05,
+     "minimum": 25000
+    }
+   },
+   {
+    "peril": "Theft",
+    "term": {
+     "wording": "AED 10,000/- each and every loss",
+     "kind": "flat",
+     "amount": 10000
+    }
+   },
+   {
+    "peril": "Any Other Loss",
+    "term": {
+     "wording": "AED 10,000/- each and every loss",
+     "kind": "flat",
+     "amount": 10000
+    }
+   },
+   {
+    "peril": "Sabotage & Terrorism",
+    "term": {
+     "wording": "Not applicable - cover not offered",
+     "kind": "not_covered"
+    }
+   }
+  ],
+  "clauses": [
+   {
+    "name": "Removal of Debris",
+    "category": "extension",
+    "wording": "Up to AED 250,000/- any one occurrence",
+    "term": {
+     "wording": "Up to AED 250,000/- any one occurrence",
+     "kind": "flat",
+     "amount": 250000
+    }
+   },
+   {
+    "name": "Professional Fees",
+    "category": "extension",
+    "wording": "Up to 5% of claim, maximum AED 100,000/-",
+    "term": {
+     "wording": "Up to 5% of claim, maximum AED 100,000/-",
+     "kind": "percent_of_claim",
+     "rate": 0.05,
+     "maximum": 100000
+    }
+   },
+   {
+    "name": "Fire Brigade Charges",
+    "category": "extension",
+    "wording": "Up to AED 100,000/- any one occurrence",
+    "term": {
+     "wording": "Up to AED 100,000/- any one occurrence",
+     "kind": "flat",
+     "amount": 100000
+    }
+   },
+   {
+    "name": "Capital Additions Clause",
+    "category": "extension",
+    "wording": "Up to 5% of Total Sum Insured, subject to declaration within 30 days",
+    "term": {
+     "wording": "Up to 5% of Total Sum Insured, subject to declaration within 30 days",
+     "kind": "percent_of_si",
+     "rate": 0.05
+    }
+   },
+   {
+    "name": "Breakage of Glass",
+    "category": "extension",
+    "wording": "Up to AED 20,000/- any one occurrence",
+    "term": {
+     "wording": "Up to AED 20,000/- any one occurrence",
+     "kind": "flat",
+     "amount": 20000
+    }
+   },
+   {
+    "name": "Public Authorities Clause",
+    "category": "extension",
+    "wording": "Up to AED 250,000/- any one occurrence",
+    "term": {
+     "wording": "Up to AED 250,000/- any one occurrence",
+     "kind": "flat",
+     "amount": 250000
+    }
+   },
+   {
+    "name": "Reinstatement Value Clause",
+    "category": "extension",
+    "wording": "Included",
+    "term": {
+     "wording": "Included",
+     "kind": "included"
+    }
+   },
+   {
+    "name": "72 Hours Clause",
+    "category": "extension",
+    "wording": "Included for Storm and Flood only",
+    "term": {
+     "wording": "Included for Storm and Flood only",
+     "kind": "included"
+    }
+   },
+   {
+    "name": "Workmen's Clause",
+    "category": "extension",
+    "wording": "Allowed for minor repairs only",
+    "term": {
+     "wording": "Allowed for minor repairs only",
+     "kind": "included"
+    }
+   },
+   {
+    "name": "Mortgagee Clause",
+    "category": "extension",
+    "wording": "Included",
+    "term": {
+     "wording": "Included",
+     "kind": "included"
+    }
+   },
+   {
+    "name": "Errors & Omissions Clause",
+    "category": "extension",
+    "wording": "Included",
+    "term": {
+     "wording": "Included",
+     "kind": "included"
+    }
+   },
+   {
+    "name": "Fire Protection & Civil Defence Warranty",
+    "category": "warranty",
+    "wording": "Valid Civil Defence certificate; Hassantuk monitoring mandatory",
+    "term": null
+   },
+   {
+    "name": "Pallet Warranty",
+    "category": "warranty",
+    "wording": "Stock stored at least 10 cm above floor level",
+    "term": null
+   },
+   {
+    "name": "Housekeeping & Storage Warranty",
+    "category": "warranty",
+    "wording": "Gangways clear; no combustible waste inside the premises",
+    "term": null
+   },
+   {
+    "name": "No Hazardous Goods Warranty",
+    "category": "warranty",
+    "wording": "No Class 1-9 dangerous goods unless declared and endorsed",
+    "term": null
+   },
+   {
+    "name": "Security Warranty",
+    "category": "warranty",
+    "wording": "Guards 24/7 and CCTV with 30-day recording",
+    "term": null
+   },
+   {
+    "name": "Hot Works Permit Warranty",
+    "category": "warranty",
+    "wording": "Formal Hot Work Permit system and dedicated fire watch",
+    "term": null
+   },
+   {
+    "name": "Electrical Maintenance Warranty",
+    "category": "warranty",
+    "wording": "Per DEWA regulations plus annual thermographic survey",
+    "term": null
+   },
+   {
+    "name": "Sprinkler Warranty",
+    "category": "warranty",
+    "wording": "Sprinkler system in full working order; cover suspended if impaired for more than 24 hours",
+    "term": null
+   },
+   {
+    "name": "Communicable Disease Exclusion (LMA 5393)",
+    "category": "exclusion",
+    "wording": "Excluded",
+    "term": null
+   },
+   {
+    "name": "Cyber & Data Exclusion (LMA 5401)",
+    "category": "exclusion",
+    "wording": "Excluded",
+    "term": null
+   },
+   {
+    "name": "Sanctions Limitation and Exclusion Clause (LMA 3100)",
+    "category": "exclusion",
+    "wording": "Excluded",
+    "term": null
+   },
+   {
+    "name": "War, Civil War, Hostilities & Nuclear Risks Exclusion",
+    "category": "exclusion",
+    "wording": "Excluded",
+    "term": null
+   },
+   {
+    "name": "Wear and Tear, Gradual Deterioration & Latent Defect",
+    "category": "exclusion",
+    "wording": "Excluded",
+    "term": null
+   },
+   {
+    "name": "Mechanical & Electrical Breakdown",
+    "category": "exclusion",
+    "wording": "Excluded",
+    "term": null
+   },
+   {
+    "name": "Unexplained Shortage / Mysterious Disappearance",
+    "category": "exclusion",
+    "wording": "Excluded",
+    "term": null
+   },
+   {
+    "name": "Consequential Loss / Business Interruption",
+    "category": "exclusion",
+    "wording": "Excluded",
+    "term": null
+   },
+   {
+    "name": "Property in the Open",
+    "category": "exclusion",
+    "wording": "Excluded",
+    "term": null
+   },
+   {
+    "name": "Sabotage & Terrorism Exclusion (Absolute)",
+    "category": "exclusion",
+    "wording": "Excluded",
+    "term": null
+   },
+   {
+    "name": "Basement Flood Exclusion",
+    "category": "exclusion",
+    "wording": "Excluded",
+    "term": null
+   },
+   {
+    "name": "Risk Survey",
+    "category": "subjectivity",
+    "wording": "Satisfactory survey prior to inception",
+    "term": null
+   },
+   {
+    "name": "KYC & Property Documentation",
+    "category": "subjectivity",
+    "wording": "Trade Licence, Ejari / Title Deed and Civil Defence certificate before issuance",
+    "term": null
+   },
+   {
+    "name": "Claims Experience",
+    "category": "subjectivity",
+    "wording": "Favourable 5-year claims experience letter",
+    "term": null
+   },
+   {
+    "name": "Premium Payment Warranty (PPW)",
+    "category": "subjectivity",
+    "wording": "100% of gross premium within 15 days of inception",
+    "term": null
+   }
+  ]
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "file_name": "B2_marina_decline.pdf",
+ "building_key": "B2",
+ "building": "Building 2 - Jebel Ali Logistics Hub",
+ "client": "Al Noor Trading & Logistics LLC",
+ "occupancy": "Logistics warehouse with high-rack storage of packaged consumer goods",
+ "layout": "decline",
+ "extras": {},
+ "quote": {
+  "insurer": "Marina Mutual Insurance",
+  "status": "declined",
+  "decline_reason": "Outside current underwriting appetite for high-rack logistics warehouses",
+  "reference": "MMI/DEC/26/0091",
+  "revision": 1,
+  "issue_date": "02 December 2026",
+  "currency": "AED",
+  "insured_name": "Al Noor Trading & Logistics LLC",
+  "risk_location": "Plot S30512, Jebel Ali Free Zone South, Dubai, UAE",
+  "period_months": null,
+  "sums_insured": [],
+  "total_sum_insured": null,
+  "premium": null,
+  "deductibles": [],
+  "clauses": []
+ }
+}

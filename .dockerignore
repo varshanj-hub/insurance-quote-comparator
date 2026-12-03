@@ -1,0 +1,16 @@
+.git
+.github
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+data/
+evals/reports/
+tests/
+tools/
+docs/
+.env
+*.sqlite
+.import_linter_cache

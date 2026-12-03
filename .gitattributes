@@ -1,0 +1,8 @@
+# Keep LF in the repository and working tree on every OS (see .editorconfig).
+* text=auto eol=lf
+# Binary files: never convert line endings (the demo PDFs are hashed and compared byte for byte).
+*.pdf binary
+*.xlsx binary
+*.docx binary
+*.png binary
+*.sqlite binary

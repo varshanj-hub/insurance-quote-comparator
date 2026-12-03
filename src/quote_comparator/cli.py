@@ -1,0 +1,181 @@
+"""Command line: qc demo | process | status | ask | eval | serve | reset"""
+
+from __future__ import annotations
+
+import io
+import json
+import shutil
+import sys
+from pathlib import Path
+from typing import Annotated, TextIO
+
+import typer
+
+from quote_comparator import application as svc
+from quote_comparator import observability
+from quote_comparator.bootstrap import get_container
+from quote_comparator.domain.models import ClientRequirements, Submission, SubmissionStatus
+
+cli = typer.Typer(help="Insurance Quote Comparator", no_args_is_help=True, add_completion=False)
+
+
+def _print_submission(s: Submission) -> None:
+    typer.echo(f"\n{s.building_name}  [{s.submission_id}]  status={s.status.value}")
+    if s.error:
+        typer.echo(f"  ERROR: {s.error}")
+    for f in s.flags:
+        mark = "open" if f.open else "resolved"
+        typer.echo(f"  - {f.severity.value.upper():8} {f.code:18} {f.insurer or '':32} ({mark}) {f.message[:90]}")
+    for g in s.pending_groups():
+        typer.echo(f"  ? match pending: {g.canonical_name}  <=  {' / '.join(g.members)}")
+    if s.recommendation:
+        typer.echo(f"  Recommended (AI draft): {s.recommendation.recommended_insurer}")
+    for kind, path in s.outputs.items():
+        typer.echo(f"  {kind}: {path}")
+
+
+def _auto_review(s: Submission, resolve_critical: bool) -> Submission:
+    c = get_container()
+    flags = {f.flag_id: "Demo: acknowledged by reviewer" for f in s.open_critical_flags()} if resolve_critical else {}
+    return svc.submit_review(
+        c,
+        s.submission_id,
+        groups={g.group_id: True for g in s.pending_groups()},
+        flags=flags,
+        actor="demo.reviewer",
+        role="reviewer",
+    )
+
+
+def ensure_utf8_output(*streams: TextIO) -> None:
+    """Write UTF-8 even when Windows gives Python a legacy code page (cp1252) for a pipe or a redirected file.
+
+    Quote text can contain any character (Arabic names, ✓ / ✗ / ⚠); without this, `qc status > out.txt` crashes
+    with UnicodeEncodeError on Windows.
+    """
+    for stream in streams:
+        encoding = (getattr(stream, "encoding", None) or "").lower().replace("-", "")
+        if encoding != "utf8" and isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+@cli.callback()
+def main(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False) -> None:
+    ensure_utf8_output(sys.stdout, sys.stderr)
+    observability.configure_logging("INFO" if verbose else "WARNING")
+
+
+@cli.command()
+def demo(
+    auto_review: Annotated[bool, typer.Option(help="Confirm matches and acknowledge flags automatically")] = True,
+) -> None:
+    """Process the 4 bundled demo buildings (14 synthetic quotes)."""
+    c = get_container()
+    for building, files in svc.demo_files().items():
+        sub, stored = svc.create_submission(
+            c,
+            client_name=svc.DEMO_CLIENT,
+            building_name=building,
+            requirements=svc.DEMO_REQUIREMENTS.get(building, ClientRequirements()),
+            files=files,
+            actor="cli",
+        )
+        sub = svc.process(c, sub.submission_id, stored)
+        if auto_review and sub.status == SubmissionStatus.NEEDS_REVIEW:
+            sub = _auto_review(sub, resolve_critical=True)
+        _print_submission(sub)
+    p = svc.client_portfolio(c, svc.DEMO_CLIENT)
+    typer.echo("\nClient portfolio (total calculated gross premium per insurer):")
+    for e in p.insurers:
+        typer.echo(
+            f"  {e.insurer:32} buildings quoted {len(e.buildings_quoted)}/{len(p.buildings)}  "
+            f"total {'/'.join(e.currencies) or '-'} {e.total_gross_premium:,.0f}"
+        )
+
+
+@cli.command()
+def process(
+    files: Annotated[list[Path], typer.Argument(exists=True, dir_okay=False, help="2-6 quotation PDFs")],
+    client: Annotated[str, typer.Option(help="Client name")],
+    building: Annotated[str, typer.Option(help="Building / risk name")],
+    requirements: Annotated[str, typer.Option(help="ClientRequirements JSON")] = "{}",
+    auto_review: Annotated[bool, typer.Option(help="Confirm suggested matches automatically")] = False,
+) -> None:
+    """Process quotation PDFs for one building."""
+    c = get_container()
+    reqs = ClientRequirements.model_validate(json.loads(requirements))
+    sub, stored = svc.create_submission(
+        c,
+        client_name=client,
+        building_name=building,
+        requirements=reqs,
+        files=[(f.name, f.read_bytes()) for f in files],
+        actor="cli",
+    )
+    sub = svc.process(c, sub.submission_id, stored)
+    if auto_review and sub.status == SubmissionStatus.NEEDS_REVIEW:
+        sub = _auto_review(sub, resolve_critical=False)
+    _print_submission(sub)
+
+
+@cli.command()
+def status(submission_id: Annotated[str | None, typer.Argument()] = None) -> None:
+    """Show one submission, or list all."""
+    c = get_container()
+    subs = [svc.get_submission(c, submission_id)] if submission_id else c.deps.submissions.list()
+    for s in subs:
+        _print_submission(s)
+
+
+@cli.command()
+def ask(submission_id: str, question: str) -> None:
+    """Ask a question about a submission's quotes (answers are cited)."""
+    a = svc.ask(get_container(), submission_id, question)
+    typer.echo(a.answer)
+    for ci in a.citations:
+        typer.echo(
+            f'  [{ci.insurer} | p.{ci.page} | {ci.section or "-"}] "{ci.quote}" {"OK" if ci.valid else "UNVERIFIED"}'
+        )
+
+
+@cli.command("eval")
+def run_eval(output: Annotated[Path | None, typer.Option(help="Write the JSON report here")] = None) -> None:
+    """Run extraction, pipeline, clause-matching and chat evaluations."""
+    from quote_comparator.evals import run_all
+
+    report = run_all()
+    text = json.dumps(report, indent=2, default=str)
+    typer.echo(text)
+    if output:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(text, encoding="utf-8")
+
+
+@cli.command()
+def serve(host: str = "0.0.0.0", port: int = 8000) -> None:
+    """Run the API server."""
+    import uvicorn
+
+    uvicorn.run("quote_comparator.api.main:app", host=host, port=port)
+
+
+@cli.command()
+def reset(yes: Annotated[bool, typer.Option("--yes", help="Confirm deletion")] = False) -> None:
+    """Delete all local data (database, files, cache) under DATA_DIR."""
+    from quote_comparator.settings import get_settings
+
+    data_dir = get_settings().data_dir
+    if not yes:
+        typer.echo(f"This deletes {data_dir.resolve()}. Re-run with --yes to confirm.")
+        raise typer.Exit(1)
+    try:
+        shutil.rmtree(data_dir)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:  # Windows: files are locked while the API, UI or another qc command has them open
+        typer.echo(f"Could not delete {data_dir.resolve()}: {exc}. Stop the API and any running qc command first.")
+        raise typer.Exit(1) from exc
+    typer.echo(f"Deleted {data_dir}")
+
+
+app = cli  # entry point: [project.scripts] qc = quote_comparator.cli:app

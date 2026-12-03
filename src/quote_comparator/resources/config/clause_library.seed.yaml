@@ -1,0 +1,19 @@
+# Starter equivalent-name groups (broker-confirmed). New confirmations are added to the database library.
+- category: extension
+  canonical_name: Fire brigade & extinguishing expenses
+  members:
+    - Fire Brigade & Extinguishing Expenses
+    - Fire Brigade Charges
+    - Fire Fighting Expenses
+- category: extension
+  canonical_name: Glass breakage
+  members:
+    - Plate Glass & Sanitary Fittings
+    - Breakage of Glass
+    - Accidental Damage to Fixed Glass & Sanitary Ware
+- category: extension
+  canonical_name: Sabotage & terrorism
+  members:
+    - Sabotage & Terrorism Extension
+    - Terrorism & Sabotage Cover
+    - Sabotage and Terrorism

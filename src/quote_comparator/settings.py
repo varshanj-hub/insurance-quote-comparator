@@ -1,0 +1,60 @@
+"""Configuration from environment variables (12-factor). See .env.example."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # LLM
+    llm_provider: Literal["offline", "gemini"] = "offline"
+    google_api_key: str | None = None
+    extract_model: str = "gemini-2.5-flash"
+    chat_model: str = "gemini-2.5-flash-lite"
+    llm_cache_enabled: bool = True
+    max_llm_calls_per_day: int = 200
+
+    # Storage
+    data_dir: Path = Path("data")
+    database_url: str = ""
+
+    # Feature flags (kill switches)
+    pipeline_enabled: bool = True
+    ai_recommendation_enabled: bool = True
+
+    # Guardrails
+    max_file_mb: int = 10
+    max_pages: int = 40
+    min_quotes: int = 2
+    max_quotes: int = 6
+
+    # Comparison
+    scenario_losses: list[float] = [100_000, 1_000_000, 5_000_000]
+
+    # API
+    api_url: str = "http://localhost:8000"
+
+    @property
+    def db_url(self) -> str:
+        return self.database_url or f"sqlite:///{(self.data_dir / 'app.sqlite').as_posix()}"
+
+    @property
+    def checkpoint_path(self) -> Path:
+        return self.data_dir / "checkpoints.sqlite"
+
+    def ensure_dirs(self) -> None:
+        for sub in ("", "files", "llm_cache"):
+            (self.data_dir / sub).mkdir(parents=True, exist_ok=True)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    settings = Settings()
+    settings.ensure_dirs()
+    return settings
