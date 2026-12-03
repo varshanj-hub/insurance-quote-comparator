@@ -11,8 +11,8 @@ def select_submission(statuses: tuple[str, ...] | None = None) -> dict | None:
     """Pick a submission (shared across pages)."""
     try:
         subs = api.get("/submissions")
-    except Exception as exc:  # API down or misconfigured
-        st.error(f"Cannot reach the API: {exc}")
+    except api.ApiError as exc:  # API down (the message says how to start it) or answering with an error
+        st.error(str(exc))
         return None
     if statuses:
         subs = [s for s in subs if s["status"] in statuses]
