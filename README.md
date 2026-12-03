@@ -94,12 +94,38 @@ uv run qc demo            # process the 4 demo buildings from the command line
 uv run pytest             # run the tests
 ```
 
-Run the app (two terminals):
+Run the app (API and UI together, one command; Windows PowerShell, Git Bash, Linux, macOS):
 
 ```bash
-uv run uvicorn quote_comparator.api.main:app --port 8000      # API + docs at http://localhost:8000/docs
-cd ui && uv run streamlit run app.py                          # UI at http://localhost:8501
+uv run qc dev
 ```
+
+It starts the API on `127.0.0.1:8010`, waits until `/health` answers, starts the UI on `127.0.0.1:8501`, waits
+for it, and prints the addresses to open, e.g.:
+
+```
+  UI (open this):  http://127.0.0.1:8501
+  API docs:        http://127.0.0.1:8010/docs
+  API health:      http://127.0.0.1:8010/health
+```
+
+Ctrl+C stops both. Ports come from `API_PORT` / `UI_PORT` in `.env`; if one is busy, `qc dev` says which and
+uses the next free port. `uv run qc serve` runs only the API (same port, `--port` to change it). The bare API
+address (`/`) redirects to `/docs`.
+
+### Troubleshooting
+
+- **"Port 8010 (api) is already in use; using port 8011 instead."** Another program has the port. Open the
+  addresses `qc dev` prints, not the defaults, or set `API_PORT` / `UI_PORT` in `.env` to free ports. On Windows,
+  `netstat -ano | findstr :8010` shows the process ID that holds the port.
+- **Use `127.0.0.1`, not `localhost`.** On Windows, `localhost` can resolve to IPv6 `::1` or be forwarded to a
+  WSL service listening on the same port (for example another project on port 8000), so a `localhost` URL can
+  reach a different program. The API binds to `127.0.0.1` only, and `qc dev` gives the UI that exact address.
+- **The UI says "Cannot reach the API at ...".** The API is not running at that address. Start it with
+  `uv run qc dev` (or `uv run qc serve --port <port>`), or correct the address in the UI sidebar. If `API_URL` is
+  empty or has no `http://`, the UI falls back to `http://127.0.0.1:<API_PORT>` and shows the address it uses.
+- **Is the API up?** `curl http://127.0.0.1:8010/health` (PowerShell: `Invoke-RestMethod http://127.0.0.1:8010/health`)
+  should return `{"status":"ok", ...}`; `http://127.0.0.1:8010/docs` shows the interactive API.
 
 Or the full stack with Docker (PostgreSQL, migrations, API, UI):
 
