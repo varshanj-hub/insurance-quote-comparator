@@ -13,21 +13,55 @@ comparability, lines up equivalent clauses, and drafts:
 for a broker to review, correct and approve. Staff can also **ask questions** about the quotes and get answers
 with citations that are checked against the PDF text.
 
-> Demo data is synthetic: 4 buildings, 6 fictional insurers, 14 quotes in 4 layouts plus a decline letter.
+> Demo data is synthetic: 4 buildings, 7 fictional insurers, 16 quotes in 5 layouts plus a decline letter.
 
-## Results (offline demo, `qc eval`)
+## Results
 
-| Check | Result |
-|---|---|
-| Planted issues detected (premium error, SI mismatch, USD quote, hidden prompt injection, revision, decline, short validity) | 7 / 7 |
-| Values traced to their source line in the PDF | 100% |
-| Equivalent-name matching (precision / recall vs gold groups) | 100% / 100% |
-| Chat answers correct / citations verified (13 questions incl. refusals) | 100% / 100% |
-| Tests | 73 passing (unit, integration, API, end-to-end) |
+### Extraction accuracy with Gemini (`LLM_PROVIDER=gemini qc eval`, `gemini-3.5-flash-lite`)
 
-Extraction accuracy in offline mode reads the answer key, so it is not a real measurement. Run
-`LLM_PROVIDER=gemini qc eval` (or the *Evals* GitHub workflow) for real extraction numbers, which are reported
-separately for seen layouts and the held-out letter layout.
+Every extracted field is compared with the answer key (821 fields in 16 quotes). Run on 4 December 2026.
+
+| Layout group | Fields | Accuracy | Values located in the PDF |
+|---|---|---|---|
+| **Overall** | 821 | **99.8%** | 98.2% |
+| Seen layouts (classic, tabular, parts, decline) | 603 | 100% | 100% |
+| Held-out `letter` layout (prose letter) | 104 | 100% | 100% |
+| New held-out `columns` layout (two columns, tables split across pages, footnotes) | 114 | **98.2%** | **87.2%** |
+
+How the numbers got here:
+
+- **Prompt v1 → v2: 82.2% → 99.3%** (on the original 707 fields). Prompt v1 told the model to write "Included" for
+  any clause printed by name only, so 121 exclusions were recorded as "Included". Prompt v2 says exclusions are
+  "Excluded".
+- **99.3% → 100% on the original quotes** came from fixing the answer key, not the model: a premium for cover that
+  is not offered is now null (it was 0), and a declined quote has no currency. Gemini already returned these.
+- **The `columns` layout was added after prompt v2 and never used to change a prompt.** Its two misses are cells
+  that wrapped onto a second line in a narrow column ("Terrorism & Sabotage Cover" read as "Terrorism & Sabotage";
+  "Errors & Omissions Clause" as "Errors & Omissions"). Values given only in footnotes (validity, currency) were
+  read correctly. Source location is weaker on this layout (87.2%) because the PDF text extractor interleaves the
+  two columns (see *Known limitations*).
+
+Caveats:
+
+- **The data is synthetic.** The quotes and their answer key were written together; real quotes will score lower.
+- **The `letter` layout is no longer strictly unseen.** It was held out from prompt writing, but prompt v2 was
+  written after seeing results that included it. `columns` is the strictly unseen layout, and it has only 2 quotes.
+- Gemini 3 ignores `temperature`, so an uncached rerun can differ slightly; the result cache makes reruns repeatable.
+
+### Rest of the evaluation (same Gemini run; offline in brackets)
+
+| Check | Gemini | Offline demo model |
+|---|---|---|
+| Planted issues detected (premium error, SI mismatch, USD quote, hidden prompt injection, revision, decline, short validity) | 7 / 7 | 7 / 7 |
+| Equivalent-name matching (precision / recall vs gold groups) | 92.3% / 92.3% | 100% / 100% |
+| Chat answers correct / citations verified (13 questions incl. refusals) | 92.3% / 100% | 100% / 100% |
+| Tests | 116 on SQLite (+3 PostgreSQL-only), 119 on PostgreSQL | |
+
+Matching precision is lower mainly because of the two shortened clause names above, which Gemini matched to their
+equivalents but which are not in the gold set. The chat miss ("Which insurers cover terrorism?") named the three
+insurers that cover terrorism but did not say Dune Line does not; the eval needs both.
+
+In offline mode extraction reads the answer key, so its 100% only shows the wiring works.
 
 ## Features
 
@@ -89,15 +123,16 @@ TEST_DATABASE_URL=postgresql+psycopg://app:app_dev_password@localhost:5432/quote
 # in .env
 LLM_PROVIDER=gemini
 GOOGLE_API_KEY=your-key
-EXTRACT_MODEL=<model id from Google AI Studio>
-CHAT_MODEL=<model id from Google AI Studio>
+EXTRACT_MODEL=gemini-3.5-flash-lite   # the default; scored 99.3% on the original 14 quotes
+CHAT_MODEL=gemini-3.5-flash-lite
 ```
+Model IDs change over time (`gemini-2.5-*` returns 404 for new keys); copy current IDs from Google AI Studio.
 The free tier has request limits and may use submitted data to improve Google's products: use it with the
 synthetic demo quotes only. `MAX_LLM_CALLS_PER_DAY`, the result cache and duplicate-file reuse keep usage low.
 
 ## Demo walkthrough (UI)
 
-1. **Upload**: `src/quote_comparator/resources/demo/pdfs/B1_*.pdf` (3 files) with must-have "Terrorism".
+1. **Upload**: `src/quote_comparator/resources/demo/pdfs/B1_*.pdf` (4 files) with must-have "Terrorism".
 2. **Review**: confirm suggested matches (e.g. *Removal of Debris* = *Debris Removal & Demolition Costs*) and
    resolve the critical flag (Oasis Shield's stated premium is AED 60 off).
 3. **Results**: download the Excel/Word drafts, verify a cell against the PDF, correct a value.
@@ -162,14 +197,48 @@ make eval      # evaluation report
 make data      # regenerate synthetic specs + PDFs
 ```
 
-## Limitations (honest)
+## Known limitations and path to scale
 
-- Synthetic quotes and the answer key are written together, so real-world accuracy will be lower; one layout is
-  held out to give a fairer number. Real redacted quotes would be the next step.
-- Text PDFs only (no OCR); Property All Risks only.
+What the system does **not** do yet, from the open findings of the verification reports (REPORT.md section 7,
+REPORT-2.md section 7, REPORT-3.md section 7), with the suggested next step.
+
+**Data and accuracy**
+
+- **Synthetic data only.** The quotes and their answer key are written together, so real-world accuracy will be
+  lower. Next: evaluate on real, redacted quotation PDFs before any production use.
+- **Two-column PDFs.** pdfplumber reads a two-column page line by line across both columns, so text from the two
+  columns is interleaved. Source location then misses a few values per two-column quote (see the results table).
+  Next: column-aware text extraction (cluster words by x position before building lines).
+- **Text PDFs only** (no OCR) and Property All Risks only.
+- **Gemini 3 ignores `temperature`**, so uncached results vary between runs (e.g. clause-matching recall moved
+  from 100% to 91.7% with no prompt change). Next: rely on the cache for repeatability, and run the eval several
+  times before accepting a prompt change.
+- **No automatic model fallback.** `gemini-3.5-flash` returned 503 "high demand" throughout testing; both models
+  now default to `gemini-3.5-flash-lite`, and calls retry with backoff, but a busy day can still fail a quote.
+  Next: fall back to the other model after repeated 503s.
+
+**Running more than one API process**
+
+- **Startup recovery assumes one API process.** At startup the API marks every submission still "processing" as
+  failed (retryable). With several workers or containers, or a `qc` run on the same database, a restarting worker
+  would mark another process's live work as failed. Next: move processing to a job queue with heartbeats, or
+  record the owning process and recover only its own work.
+- **The per-submission lock is in-process.** It prevents lost updates inside one API process only. Next: a version
+  column (optimistic locking) or `SELECT ... FOR UPDATE` on PostgreSQL. Run one API worker until then (as the
+  Compose files do).
+- The review **checkpoints are already shared**: with PostgreSQL they are stored in the database, so any API
+  instance can resume a paused review.
+
+**Security and operations**
+
+- **Demo identity headers are not authentication** (`X-User` / `X-Role`). Next: SSO/OIDC in front of the API, with
+  user and role taken from verified tokens.
+- **No API rate limiting.** One user's chat questions can use up everyone's daily LLM cap. Next: per-user limits.
+- **Prompt-injection detection is an English regex list.** Hidden text removal, data fencing, deterministic
+  checks, the number checker and broker review still apply. Next: adversarial PDFs in the Gemini eval set, with a
+  tracked detection rate.
+- Chat citations are matched to insurers by substring (next: exact labels); the per-submission lock table grows
+  for the life of the process (negligible at this scale).
 - The offline model is a deterministic stand-in for demos and CI, not a substitute for the LLM.
-- Demo identity headers are not authentication.
-- Docker images were not built in the authoring environment (registry access was blocked there); the same
-  dependency set, migrations and CLI were verified from a clean install.
 
 See [SECURITY.md](SECURITY.md) and [docs/governance.md](docs/governance.md).
