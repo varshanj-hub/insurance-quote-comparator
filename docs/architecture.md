@@ -25,7 +25,7 @@ START --Send per PDF--> [parse -> extract -> validate --retry once--> extract] -
 | validate | premium maths, sums insured, ranges, placeholders, source located; retry with feedback | no |
 | consolidate | revisions supersede older versions; comparability (currency, SI, period, basis) | no |
 | match | saved clause library -> exact names -> LLM suggestions for leftovers | sometimes (1 call) |
-| review | LangGraph `interrupt()`; resumes from the SQLite checkpoint with broker decisions | no |
+| review | LangGraph `interrupt()`; resumes from the checkpoint (PostgreSQL with a PostgreSQL `DATABASE_URL`, else a SQLite file in `DATA_DIR`) with broker decisions | no |
 | finalize | matrix, deductible scenarios, snapshots, recommendation, number check, Excel + Word | yes (1 call) |
 
 ## Graph 2 - Q&A (one run per question)

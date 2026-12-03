@@ -41,6 +41,9 @@ def container(settings: Settings) -> Iterator[Container]:
     yield c
     if settings.database_url and engine is not None:
         db.metadata.drop_all(engine)  # leave the shared test database empty for the next test
+        db.close_checkpointer(c.checkpointer)  # release pooled connections before dropping their tables
+        c.checkpointer = None
+        db.drop_checkpoint_tables(engine)
     c.close()  # release SQLite files so the temporary folder can be removed on Windows
 
 

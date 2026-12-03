@@ -6,6 +6,7 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite import SqliteSaver
 from sqlalchemy import (
     JSON,
@@ -21,7 +22,7 @@ from sqlalchemy import (
     event,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine, make_url
 
 metadata = MetaData()
 JSONDoc = JSON().with_variant(JSONB(), "postgresql")
@@ -129,12 +130,72 @@ def create_schema(engine: Engine) -> None:
     metadata.create_all(engine)
 
 
-def make_checkpointer(path: Path) -> SqliteSaver:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), check_same_thread=False, timeout=SQLITE_BUSY_TIMEOUT_S)
+# Tables created and migrated by LangGraph's PostgreSQL checkpointer (PostgresSaver.setup), not by Alembic.
+CHECKPOINT_TABLES = frozenset({"checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations"})
+POSTGRES_CHECKPOINT_POOL_SIZE = 10  # parallel quote branches (up to 6) + API requests
+
+
+def alembic_include_name(name: str | None, type_: str, parent_names: object) -> bool:
+    """Alembic filter: the checkpoint tables share the PostgreSQL database but are migrated by LangGraph."""
+    return not (type_ == "table" and name in CHECKPOINT_TABLES)
+
+
+def is_postgres(url: str) -> bool:
+    return bool(url) and make_url(url).get_backend_name() == "postgresql"
+
+
+def psycopg_conninfo(url: str) -> str:
+    """SQLAlchemy URL (postgresql+psycopg://...) -> libpq connection string for psycopg."""
+    return make_url(url).set(drivername="postgresql").render_as_string(hide_password=False)
+
+
+def make_checkpointer(db_url: str, sqlite_path: Path) -> BaseCheckpointSaver[str]:
+    """LangGraph checkpointer for the review pause.
+
+    With PostgreSQL the checkpoints live in the same database as everything else, so any API instance can resume a
+    review and nothing depends on the DATA_DIR volume. Otherwise (local runs) they go to a SQLite file in DATA_DIR.
+    """
+    if is_postgres(db_url):
+        return _postgres_checkpointer(db_url)
+    sqlite_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(sqlite_path), check_same_thread=False, timeout=SQLITE_BUSY_TIMEOUT_S)
     _sqlite_pragmas(conn)
     return SqliteSaver(conn)
 
 
-def close_checkpointer(checkpointer: SqliteSaver) -> None:
-    checkpointer.conn.close()
+def _postgres_checkpointer(db_url: str) -> BaseCheckpointSaver[str]:
+    # Imported here: the PostgreSQL packages are the optional `postgres` extra.
+    from langgraph.checkpoint.postgres import PostgresSaver
+    from psycopg.rows import dict_row
+    from psycopg_pool import ConnectionPool
+
+    pool: ConnectionPool = ConnectionPool(
+        psycopg_conninfo(db_url),
+        min_size=1,
+        max_size=POSTGRES_CHECKPOINT_POOL_SIZE,
+        open=True,
+        # the settings PostgresSaver.from_conn_string uses; a pool because the pipeline writes from several threads
+        kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+    )
+    saver = PostgresSaver(pool)  # type: ignore[arg-type]
+    try:
+        saver.setup()  # creates / migrates the checkpoint tables; idempotent
+    except Exception:
+        pool.close()
+        raise
+    return saver
+
+
+def close_checkpointer(checkpointer: BaseCheckpointSaver[str]) -> None:
+    conn = getattr(checkpointer, "conn", None)  # sqlite3.Connection or psycopg ConnectionPool
+    if conn is not None:
+        conn.close()
+
+
+def drop_checkpoint_tables(engine: Engine) -> None:
+    """Tests only: remove the PostgreSQL checkpoint tables so a shared test database is left empty."""
+    if engine.dialect.name != "postgresql":
+        return
+    with engine.begin() as conn:
+        for name in sorted(CHECKPOINT_TABLES):
+            conn.exec_driver_sql(f'DROP TABLE IF EXISTS "{name}"')

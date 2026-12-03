@@ -51,6 +51,7 @@ class Settings(BaseSettings):
 
     @property
     def checkpoint_path(self) -> Path:
+        """SQLite checkpoint file; used only when DATABASE_URL is not PostgreSQL (then checkpoints go there)."""
         return self.data_dir / "checkpoints.sqlite"
 
     def ensure_dirs(self) -> None:

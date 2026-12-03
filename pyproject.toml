@@ -28,7 +28,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-postgres = ["psycopg[binary]>=3.2"]
+postgres = [
+    "langgraph-checkpoint-postgres>=3.0",
+    "psycopg[binary]>=3.2",
+]
 ui = ["streamlit>=1.38", "pandas>=2.2"]
 
 [project.scripts]

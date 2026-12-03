@@ -38,7 +38,8 @@ separately for seen layouts and the held-out letter layout.
   older versions; declines are shown.
 - **Equivalent clause names**: saved library first, LLM suggestions for the rest, **broker confirms**, and
   confirmed matches are reused automatically next time.
-- **Broker review pause**: LangGraph `interrupt()` with a SQLite checkpoint; resumes with the broker's decisions.
+- **Broker review pause**: LangGraph `interrupt()`; resumes with the broker's decisions. Checkpoints are stored in
+  PostgreSQL when `DATABASE_URL` is PostgreSQL (any API instance can resume) and in a SQLite file for local runs.
 - **Deductible scenarios**: what the client actually bears on 100k / 1M / 5M losses.
 - **Recommendation** against client requirements (budget, must-have covers, deductible tolerance, financing), with
   a **number checker** that flags any figure not found in the verified data.

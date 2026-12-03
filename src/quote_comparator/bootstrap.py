@@ -91,7 +91,7 @@ def build_container(settings: Settings | None = None) -> Container:
         scenario_losses=list(settings.scenario_losses),
         ai_recommendation_enabled=settings.ai_recommendation_enabled,
     )
-    checkpointer = db.make_checkpointer(settings.checkpoint_path)
+    checkpointer = db.make_checkpointer(settings.db_url, settings.checkpoint_path)
     return Container(
         settings=settings,
         deps=deps,
