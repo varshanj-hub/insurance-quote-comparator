@@ -176,6 +176,20 @@ def eval_pipeline(c: Container) -> dict[str, Any]:
     }
 
 
+def expectation_sets(item: dict[str, Any]) -> list[list[str]]:
+    """`expect` plus any accepted alternatives (`expect_any_of`); the answer must contain every string of one set."""
+    alternatives = item.get("expect_any_of") or []
+    for alt in alternatives:
+        if not isinstance(alt, list) or not alt or not all(isinstance(s, str) and s.strip() for s in alt):
+            raise ValueError(f"expect_any_of entries must be non-empty lists of strings: {item.get('question')!r}")
+    return [list(item.get("expect", [])), *alternatives]
+
+
+def answer_matches(answer: str, item: dict[str, Any]) -> bool:
+    text = answer.lower()
+    return any(all(e.lower() in text for e in expected) for expected in expectation_sets(item))
+
+
 def eval_chat(c: Container, ids: dict[str, str], dataset: Path) -> dict[str, Any]:
     items = yaml.safe_load(dataset.read_text("utf-8")) or []
     correct, cited = Score(), Score()
@@ -187,8 +201,7 @@ def eval_chat(c: Container, ids: dict[str, str], dataset: Path) -> dict[str, Any
         if it.get("not_found"):
             correct.add(ans.not_found, it["question"])
             continue
-        text = ans.answer.lower()
-        ok = not ans.not_found and all(e.lower() in text for e in it.get("expect", []))
+        ok = not ans.not_found and answer_matches(ans.answer, it)
         correct.add(ok, it["question"])
         cited.add(bool(ans.citations) and all(ci.valid for ci in ans.citations), it["question"])
     return {

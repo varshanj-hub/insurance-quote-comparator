@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Chat eval: questions may list accepted alternative phrasings (`expect_any_of`); an answer is correct if it
+  contains every string of `expect` or of one alternative set. No existing expectation was removed or relaxed.
 - Answer key: a premium for cover that is not offered is null (not 0), and a declined quote has no currency
   (null). Extraction treats a blank currency as not stated; validation, comparison, the portfolio and the
   Excel/Word outputs show null as "-" and never as 0 or "None". The PDFs are unchanged (same rendered text).

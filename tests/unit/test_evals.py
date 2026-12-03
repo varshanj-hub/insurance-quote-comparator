@@ -57,3 +57,55 @@ def test_eval_counts_against_the_shared_daily_cap(monkeypatch: pytest.MonkeyPatc
     assert seen["ok"] and used.used_today() == 2
     assert report["llm"]["daily_quota_used"].startswith("2/2")
     engine.dispose()
+
+
+# --------------------------------------------------------------------------- chat eval: accepted alternatives
+TERROR_ITEM = {
+    "question": "Which insurers cover terrorism?",
+    "expect": ["not offered", "Sabotage"],
+    "expect_any_of": [
+        ["Falcon Crest", "Oasis Shield", "Dune Line", "does not cover terrorism"],
+        ["Falcon Crest", "Oasis Shield", "Dune Line", "does not offer terrorism"],
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    ("answer", "ok"),
+    [
+        ("Sabotage & Terrorism is covered by Falcon and Oasis; for Dune Line it is not offered.", True),  # expect
+        (
+            "Falcon Crest Insurance PJSC and Oasis Shield Insurance Co. cover terrorism. "
+            "Dune Line General Insurance does not offer terrorism coverage.",
+            True,  # one alternative set, fully matched
+        ),
+        ("Falcon Crest and Oasis Shield cover terrorism.", False),  # alternative only partly matched
+        ("Sabotage is covered by Falcon Crest and Oasis Shield.", False),  # expect partly matched
+        ("Dune Line does not cover terrorism; it is not offered.", False),  # parts of two sets do not combine
+    ],
+)
+def test_chat_answer_must_fully_match_expect_or_one_alternative(answer: str, ok: bool) -> None:
+    assert evals.answer_matches(answer, TERROR_ITEM) is ok
+
+
+def test_expect_alone_still_works_and_empty_alternatives_are_rejected() -> None:
+    assert evals.answer_matches("Dune Line at AED 13,280", {"expect": ["Dune Line", "13,280"]})
+    assert not evals.answer_matches("Dune Line", {"expect": ["Dune Line", "13,280"]})
+    for bad in ([[]], [[""]], ["Dune Line"]):
+        with pytest.raises(ValueError):
+            evals.answer_matches("anything", {"question": "q", "expect": ["x"], "expect_any_of": bad})
+
+
+def test_chat_dataset_keeps_every_expectation() -> None:
+    """Alternatives are additions: every answerable question keeps its `expect`, and no alternative is shorter."""
+    import yaml
+
+    items = yaml.safe_load(Path("evals/datasets/chat_questions.yaml").read_text("utf-8"))
+    assert len(items) >= 13
+    for it in items:
+        if it.get("not_found"):
+            assert not it.get("expect") and not it.get("expect_any_of"), it["question"]
+            continue
+        assert it.get("expect"), it["question"]
+        sets = evals.expectation_sets(it)  # validates the alternatives
+        assert all(len(s) >= len(it["expect"]) for s in sets[1:]), it["question"]

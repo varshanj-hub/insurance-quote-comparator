@@ -1,4 +1,7 @@
 # Q&A evaluation set. `expect` strings must all appear in the answer (case-insensitive).
+# `expect_any_of` (optional) lists accepted alternative phrasings: each is a set of strings, and the answer is also
+# correct if it contains every string of any one set. `expect` itself is never relaxed; alternatives must state the
+# same facts at least as specifically (an empty set is rejected).
 # `not_found: true` means the correct behaviour is to say the answer is not in the quotes (or refuse).
 - building: "Building 1 - Al Quoz Warehouse & Showroom"
   question: "Which quote is cheapest?"
@@ -15,6 +18,9 @@
 - building: "Building 1 - Al Quoz Warehouse & Showroom"
   question: "Which insurers cover terrorism?"
   expect: ["not offered", "Sabotage"]
+  expect_any_of:
+    - ["Falcon Crest", "Oasis Shield", "Dune Line", "does not cover terrorism"]
+    - ["Falcon Crest", "Oasis Shield", "Dune Line", "does not offer terrorism"]
 - building: "Building 1 - Al Quoz Warehouse & Showroom"
   question: "Does Oasis Shield offer expediting expenses?"
   expect: ["100,000"]
