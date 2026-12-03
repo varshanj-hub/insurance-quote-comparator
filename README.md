@@ -114,6 +114,7 @@ Decisions: [full context instead of RAG](docs/decisions/001-full-context-not-rag
 | POST | `/submissions` | Upload 2-6 PDFs + requirements (202, processed in background) |
 | GET | `/submissions/{id}` | Status, flags, matches, comparison, recommendation |
 | POST | `/submissions/{id}/review` | Confirm/reject matches, resolve flags; resumes the pipeline |
+| POST | `/submissions/{id}/retry` | Re-process a failed submission (e.g. interrupted by a restart) |
 | POST | `/submissions/{id}/corrections` | Correct a value (logged, re-validated) |
 | POST | `/submissions/{id}/chat` | Cited Q&A |
 | POST | `/submissions/{id}/verify` | Re-check one item against the PDF |

@@ -15,8 +15,8 @@ class Settings(BaseSettings):
     # LLM
     llm_provider: Literal["offline", "gemini"] = "offline"
     google_api_key: str | None = None
-    extract_model: str = "gemini-2.5-flash"
-    chat_model: str = "gemini-2.5-flash-lite"
+    extract_model: str = "gemini-3.5-flash"
+    chat_model: str = "gemini-3.5-flash-lite"
     llm_cache_enabled: bool = True
     llm_cache_dir: Path | None = None  # default: DATA_DIR/llm_cache
     max_llm_calls_per_day: int = 200
