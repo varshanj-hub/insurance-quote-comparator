@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import pytest
 
 from quote_comparator import application as app
 from quote_comparator import observability
+from quote_comparator.adapters import db
 from quote_comparator.bootstrap import Container, build_container
 from quote_comparator.domain.models import ClauseGroup, ParsedDocument
 from quote_comparator.services import ingestion, parsing
@@ -21,15 +23,24 @@ def _no_metric_sink() -> Iterator[None]:
     observability.set_metric_sink(None)
 
 
+# Opt-in: run the container-based tests against a real database (e.g. PostgreSQL) instead of a temp SQLite file.
+#   TEST_DATABASE_URL=postgresql+psycopg://app:pw@localhost:5432/quotes_test uv run pytest
+# The database must be disposable: every table is dropped after each test.
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(data_dir=tmp_path / "data", llm_provider="offline", database_url="")
+    return Settings(data_dir=tmp_path / "data", llm_provider="offline", database_url=TEST_DATABASE_URL)
 
 
 @pytest.fixture
 def container(settings: Settings) -> Iterator[Container]:
     c = build_container(settings)
+    engine = c.engine
     yield c
+    if settings.database_url and engine is not None:
+        db.metadata.drop_all(engine)  # leave the shared test database empty for the next test
     c.close()  # release SQLite files so the temporary folder can be removed on Windows
 
 

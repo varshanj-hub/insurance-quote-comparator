@@ -6,7 +6,9 @@
   retried (`POST /submissions/{id}/retry`, Review page button, `qc retry`).
 - `qc eval` reuses the persistent LLM cache (`LLM_CACHE_DIR`) and counts calls against the shared daily cap.
 - Default Gemini models moved to `gemini-3.5-flash` / `gemini-3.5-flash-lite` (2.5 returns 404 for new keys).
-- Docker: the image is built once (not three times in parallel) and uv install parallelism is capped.
+- Docker: the image is built once (not three times in parallel) and uv install parallelism is capped;
+  `UV_COMPILE_BYTECODE=0` skips bytecode precompilation on low-memory machines.
+- Tests: `TEST_DATABASE_URL` runs the container-based tests against PostgreSQL (all 91 pass on PostgreSQL 16).
 - Windows: `qc eval` no longer fails deleting its temporary SQLite files (connections are now closed); CLI output
   is UTF-8 when piped or redirected; `qc reset` reports locked files instead of claiming success; LF line endings
   enforced (`.gitattributes`, ruff `line-ending = "lf"`).

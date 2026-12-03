@@ -73,6 +73,15 @@ cp .env.example .env
 docker compose up --build        # UI http://localhost:8501, API http://localhost:8000/docs
 ```
 
+On a machine with little free memory, build without precompiling bytecode: `UV_COMPILE_BYTECODE=0 docker compose up --build`.
+
+To run the tests against PostgreSQL instead of SQLite, point `TEST_DATABASE_URL` at a disposable database
+(every table is dropped after each test):
+
+```bash
+TEST_DATABASE_URL=postgresql+psycopg://app:app_dev_password@localhost:5432/quotes_test uv run pytest
+```
+
 ### Using Gemini
 
 ```bash
