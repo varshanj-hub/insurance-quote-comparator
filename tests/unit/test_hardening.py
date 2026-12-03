@@ -54,7 +54,7 @@ def test_container_close_releases_database_files(tmp_path: Path) -> None:
     c.close()  # idempotent
 
 
-def test_eval_run_all_removes_its_temporary_database(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_eval_run_all_removes_its_temporary_database(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from quote_comparator import evals
 
     seen: dict[str, object] = {}
@@ -68,7 +68,8 @@ def test_eval_run_all_removes_its_temporary_database(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(evals, "eval_pipeline", touch_db)
     monkeypatch.setattr(evals, "_run_demo", touch_db)
     monkeypatch.setattr(evals, "eval_chat", touch_db)
-    evals.run_all(Settings(llm_provider="offline"))  # failed on Windows: app.sqlite still open during cleanup
+    # failed on Windows: app.sqlite was still open during cleanup
+    evals.run_all(Settings(llm_provider="offline", data_dir=tmp_path))
     assert not Path(str(seen["data_dir"])).exists()
 
 

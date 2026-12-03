@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     extract_model: str = "gemini-2.5-flash"
     chat_model: str = "gemini-2.5-flash-lite"
     llm_cache_enabled: bool = True
+    llm_cache_dir: Path | None = None  # default: DATA_DIR/llm_cache
     max_llm_calls_per_day: int = 200
 
     # Storage
@@ -43,6 +44,10 @@ class Settings(BaseSettings):
     @property
     def db_url(self) -> str:
         return self.database_url or f"sqlite:///{(self.data_dir / 'app.sqlite').as_posix()}"
+
+    @property
+    def cache_dir(self) -> Path:
+        return self.llm_cache_dir or self.data_dir / "llm_cache"
 
     @property
     def checkpoint_path(self) -> Path:

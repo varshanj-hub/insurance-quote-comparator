@@ -77,7 +77,7 @@ def build_container(settings: Settings | None = None) -> Container:
         api_key=settings.google_api_key,
         extract_model=settings.extract_model,
         chat_model=settings.chat_model,
-        cache_dir=settings.data_dir / "llm_cache" if settings.llm_cache_enabled else None,
+        cache_dir=settings.cache_dir if settings.llm_cache_enabled else None,
         consume_quota=usage.consume,
     )
     deps = PipelineDeps(

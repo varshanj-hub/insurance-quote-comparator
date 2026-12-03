@@ -16,6 +16,9 @@ from typing import Any
 import yaml
 
 from quote_comparator import application as app
+from quote_comparator.adapters import db
+from quote_comparator.adapters.llm import CachedModel
+from quote_comparator.adapters.repositories import SqlUsageCounter
 from quote_comparator.bootstrap import Container, build_container
 from quote_comparator.domain.models import ExtractedQuote, ParsedDocument, SubmissionStatus
 from quote_comparator.services import ingestion, parsing
@@ -199,14 +202,34 @@ def eval_chat(c: Container, ids: dict[str, str], dataset: Path) -> dict[str, Any
 def run_all(settings: Settings | None = None, dataset_dir: Path = Path("evals/datasets")) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as tmp:
         base = settings or Settings()
-        s = base.model_copy(update={"data_dir": Path(tmp), "database_url": ""})
+        # Submissions go to a throw-away database, but the LLM cache and the daily call counter are the real ones:
+        # reruns with an unchanged prompt and model are free, and eval calls count against MAX_LLM_CALLS_PER_DAY.
+        s = base.model_copy(update={"data_dir": Path(tmp), "database_url": "", "llm_cache_dir": base.cache_dir})
         c = build_container(s)
+        base.ensure_dirs()
+        main_engine = db.make_engine(base.db_url)
         try:
+            db.create_schema(main_engine)
+            shared_usage = SqlUsageCounter(main_engine, base.max_llm_calls_per_day)
+            c.usage = shared_usage
+            if isinstance(c.deps.llm, CachedModel):
+                c.deps.llm.consume_quota = shared_usage.consume
+            used_before = shared_usage.used_today()
             report: dict[str, Any] = {"extraction": eval_extraction(c)}
             report["pipeline"] = eval_pipeline(c)
             # chat is evaluated on reviewed submissions
             reviewed = _run_demo(c, auto_review=True)
             report["chat"] = eval_chat(c, reviewed, dataset_dir / "chat_questions.yaml")
+            metrics = c.metrics.summary()
+            report["llm"] = {
+                "provider": c.deps.llm.name,
+                "calls": int(metrics.get("llm_call_seconds", {}).get("count", 0)),
+                "cache_hits": int(metrics.get("llm_cache_hit", {}).get("count", 0)),
+                "errors": int(metrics.get("llm_error", {}).get("count", 0)),
+                "daily_quota_used": f"{shared_usage.used_today()}/{base.max_llm_calls_per_day}"
+                + f" (this run: {shared_usage.used_today() - used_before})",
+            }
             return report
         finally:
             c.close()  # release the SQLite files so the temporary folder can be deleted (Windows)
+            main_engine.dispose()
