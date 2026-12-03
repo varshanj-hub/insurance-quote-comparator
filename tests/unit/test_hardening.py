@@ -309,3 +309,31 @@ def test_gemini_gives_up_after_the_last_attempt(monkeypatch: pytest.MonkeyPatch)
     with pytest.raises(RuntimeError, match="503"):
         model._structured(_FakeChat(runnable), MatchSuggestions, "s", "u")  # type: ignore[attr-defined]
     assert runnable.calls == llm.TRANSIENT_ATTEMPTS and len(slept) == llm.TRANSIENT_ATTEMPTS - 1
+
+
+def test_llm_cache_is_not_shared_across_models_or_prompt_versions(tmp_path: Path) -> None:
+    first, second = _CountingModel(), _CountingModel()
+    first.fingerprint = "gemini|model-a|prompts-1"  # type: ignore[attr-defined]
+    second.fingerprint = "gemini|model-a|prompts-2"  # type: ignore[attr-defined]
+    CachedModel(first, tmp_path, None).suggest_matches({"A": ["x"]}, "extension")  # type: ignore[arg-type]
+    CachedModel(second, tmp_path, None).suggest_matches({"A": ["x"]}, "extension")  # type: ignore[arg-type]
+    assert second.calls == 1  # used to be served the other prompt's cached answer
+
+
+def test_gemini_fingerprint_covers_models_and_prompt_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("langchain_google_genai")
+    from quote_comparator.adapters import llm
+
+    a = llm.GeminiModel("not-a-real-key", "model-a", "model-b").fingerprint
+    assert a != llm.GeminiModel("not-a-real-key", "model-x", "model-b").fingerprint
+    monkeypatch.setattr(llm, "EXTRACT_PROMPT", "extract_quote.v1.md")
+    assert a != llm.GeminiModel("not-a-real-key", "model-a", "model-b").fingerprint
+    assert "not-a-real-key" not in a
+
+
+def test_extraction_prompt_marks_exclusions_as_excluded() -> None:
+    from quote_comparator.adapters import llm
+
+    prompt = llm.load_prompt(llm.EXTRACT_PROMPT)
+    assert 'exclusion: "Excluded"' in prompt  # v1 told the model to write "Included" for every name-only clause
+    assert llm.load_prompt("extract_quote.v1.md")  # earlier versions are kept for the audit trail

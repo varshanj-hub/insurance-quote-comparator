@@ -89,6 +89,7 @@ def chat_message(question: str, context: str) -> str:
 # Overload / rate-limit / timeout answers from the API are temporary: retry them with exponential backoff
 # (5 attempts: ~4, 8, 16, 32 s). Permanent errors (bad request, unknown model, auth) fail immediately.
 TRANSIENT_ATTEMPTS = 5
+EXTRACT_PROMPT = "extract_quote.v2.md"  # v2: exclusions are "Excluded", not "Included"
 TRANSIENT_BASE_DELAY_S = 4.0
 _TRANSIENT_RE = re.compile(
     r"\b(429|500|502|503|504)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|DEADLINE_EXCEEDED|high demand|overloaded", re.I
@@ -114,6 +115,10 @@ class GeminiModel:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         self.extract_model, self.chat_model = extract_model, chat_model
+        # identifies everything that shapes an answer, so cached results are not reused across models or prompts
+        prompts = [load_prompt(p) for p in (EXTRACT_PROMPT, "match_clauses.v1.md", "recommend.v1.md", "chat.v1.md")]
+        prompt_hash = hashlib.sha256("\n".join(prompts).encode()).hexdigest()[:16]
+        self.fingerprint = f"gemini|{extract_model}|{chat_model}|{prompt_hash}"
         self._strong = ChatGoogleGenerativeAI(
             model=extract_model, temperature=0, google_api_key=api_key, max_retries=3, timeout=120
         )
@@ -146,7 +151,7 @@ class GeminiModel:
 
     def extract_quote(self, document: ParsedDocument, feedback: str | None = None) -> ExtractedQuote:
         user = extraction_message(document, feedback)
-        return self._structured(self._strong, ExtractedQuote, load_prompt("extract_quote.v1.md"), user)
+        return self._structured(self._strong, ExtractedQuote, load_prompt(EXTRACT_PROMPT), user)
 
     def suggest_matches(self, unmatched: dict[str, list[str]], category: str) -> MatchSuggestions:
         user = f"Category: {category}\nClause names by insurer:\n{_json(unmatched)}"
@@ -536,11 +541,12 @@ class CachedModel:
     ) -> None:
         self.inner = inner
         self.name = inner.name
+        self.fingerprint: str = getattr(inner, "fingerprint", inner.name)
         self.cache_dir = cache_dir
         self.consume_quota = consume_quota
 
     def _call(self, task: str, schema: type[T], payload: Any, fn: Callable[[], T]) -> T:
-        key = hashlib.sha256(f"{self.name}|{task}|{_json(payload)}".encode()).hexdigest()
+        key = hashlib.sha256(f"{self.fingerprint}|{task}|{_json(payload)}".encode()).hexdigest()
         path = self.cache_dir / task / f"{key}.json" if self.cache_dir else None
         if path and path.exists():
             try:

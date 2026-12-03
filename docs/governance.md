@@ -28,7 +28,7 @@ institution and expects an inventory of AI models. Onshore personal data falls u
 | Prompt-injection defences | `services/parsing.py`, `guardrails.py`, prompts |
 | Kill switches | `PIPELINE_ENABLED`, `AI_RECOMMENDATION_ENABLED` |
 | Daily LLM call cap | `MAX_LLM_CALLS_PER_DAY` (`llm_usage` table) |
-| Versioned prompts | `resources/prompts/*.v1.md` |
+| Versioned prompts | `resources/prompts/*.vN.md` (extraction is v2; earlier versions are kept) |
 | Draft marking until approved | Excel title, Word banner, download file names |
 
 ## Risk register
