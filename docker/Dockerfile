@@ -1,9 +1,13 @@
 # One image for the API, the UI and the CLI (different start commands).
 FROM python:3.12-slim AS base
 
+# Parallel installs + bytecode compilation of ~100 packages peak at several GB. On a small Docker Desktop VM that
+# crashed the VM mid-build, so parallelism is capped (override with --build-arg UV_CONCURRENT_INSTALLS=8).
+ARG UV_CONCURRENT_INSTALLS=2
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
+    UV_CONCURRENT_INSTALLS=${UV_CONCURRENT_INSTALLS} \
     UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/app/.venv
 

@@ -1,11 +1,11 @@
 # Local / demo stack:  docker compose up --build   ->  UI http://localhost:8501, API http://localhost:8000/docs
 name: quote-comparator
 
+# One image for migrate, api and ui. Only `api` builds it: giving every service a `build:` section made Compose run
+# three identical builds in parallel, which exhausted Docker Desktop's memory on Windows.
 x-app: &app
-  build:
-    context: .
-    dockerfile: docker/Dockerfile
   image: quote-comparator:latest
+  pull_policy: never
   env_file:
     - path: .env
       required: false
@@ -39,6 +39,10 @@ services:
 
   api:
     <<: *app
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    pull_policy: build
     command: ["uvicorn", "quote_comparator.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "8000:8000"
