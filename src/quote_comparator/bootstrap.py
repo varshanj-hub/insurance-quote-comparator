@@ -74,7 +74,7 @@ def build_container(settings: Settings | None = None) -> Container:
 
     llm = build_language_model(
         settings.llm_provider,
-        api_key=settings.google_api_key,
+        api_key=settings.google_api_key.get_secret_value() if settings.google_api_key else None,
         extract_model=settings.extract_model,
         chat_model=settings.chat_model,
         cache_dir=settings.cache_dir if settings.llm_cache_enabled else None,

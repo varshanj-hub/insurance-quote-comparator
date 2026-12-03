@@ -357,3 +357,13 @@ def test_dockerfile_pins_the_uv_image() -> None:
     dockerfile = (Path(__file__).parents[2] / "docker" / "Dockerfile").read_text(encoding="utf-8")
     assert "astral-sh/uv:latest" not in dockerfile
     assert "astral-sh/uv:0." in dockerfile
+
+
+def test_api_key_never_appears_in_settings_repr_or_dump(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A failing test printed Settings(...) with the real key from .env in its traceback (REPORT-3).
+    secret = "AQ.test-key-that-must-not-leak-123456"
+    monkeypatch.setenv("GOOGLE_API_KEY", secret)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    for shown in (repr(settings), str(settings), str(settings.model_dump()), settings.model_dump_json()):
+        assert secret not in shown
+    assert settings.google_api_key is not None and settings.google_api_key.get_secret_value() == secret

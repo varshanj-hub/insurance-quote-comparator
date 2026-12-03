@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,7 +15,8 @@ class Settings(BaseSettings):
 
     # LLM
     llm_provider: Literal["offline", "gemini"] = "offline"
-    google_api_key: str | None = None
+    # SecretStr: repr/str/model_dump show '**********', so the key cannot leak through logs or test failures.
+    google_api_key: SecretStr | None = None
     extract_model: str = "gemini-3.5-flash-lite"
     chat_model: str = "gemini-3.5-flash-lite"
     llm_cache_enabled: bool = True
