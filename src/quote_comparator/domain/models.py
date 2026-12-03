@@ -302,6 +302,9 @@ class Submission(BaseModel):
     reviewed_by: str | None = None
     approved_by: str | None = None
     error: str | None = None
+    uploads: list[dict[str, str]] = Field(
+        default_factory=list, description="Stored upload files ({name, path}), kept so processing can be retried"
+    )
     created_at: datetime = Field(default_factory=utcnow)
 
     def open_critical_flags(self) -> list[Flag]:

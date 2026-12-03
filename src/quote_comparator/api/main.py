@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
-from quote_comparator import observability
+from quote_comparator import application, observability
 from quote_comparator.api.routers import chat, health, review, submissions
 from quote_comparator.application import NotFoundError, PipelineDisabledError
+from quote_comparator.bootstrap import get_container
 from quote_comparator.governance import GovernanceError
 from quote_comparator.services.ingestion import IngestionError
 
@@ -20,7 +23,23 @@ log = observability.get_logger(__name__)
 
 def create_app() -> FastAPI:
     observability.configure_logging(json_logs=True)
+
+    @asynccontextmanager
+    async def lifespan(api: FastAPI) -> AsyncIterator[None]:
+        # Processing runs in this process, so anything still 'processing' from before this start was abandoned
+        # by a previous run (crash, restart, redeploy): mark it failed so a broker can retry it.
+        started_at = datetime.now(UTC)
+        try:
+            container = api.dependency_overrides.get(get_container, get_container)()
+            marked = application.recover_interrupted(container, started_at)
+            if marked:
+                log.warning("interrupted_submissions_marked_failed", submission_ids=marked)
+        except Exception as exc:  # never block startup (e.g. database briefly unavailable); /health still answers
+            log.error("startup_recovery_failed", error=str(exc))
+        yield
+
     api = FastAPI(
+        lifespan=lifespan,
         title="Insurance Quote Comparator",
         version="0.1.0",
         description="AI-assisted comparison of Property All Risks quotations for broker review.",

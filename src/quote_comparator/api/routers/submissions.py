@@ -63,6 +63,14 @@ async def create_submission(
     return Accepted(submission_id=sub.submission_id, status=sub.status.value, message="Processing started")
 
 
+@router.post("/{submission_id}/retry", status_code=202, response_model=Accepted)
+def retry(c: ContainerDep, user: UserDep, background: BackgroundTasks, submission_id: str) -> Accepted:
+    """Process a failed submission again from its stored uploads (e.g. after an interrupted run)."""
+    sub, files = app.retry(c, submission_id, actor=user.name)
+    background.add_task(app.process, c, sub.submission_id, files)
+    return Accepted(submission_id=sub.submission_id, status=sub.status.value, message="Processing restarted")
+
+
 @router.get("", response_model=list[SubmissionSummary])
 def list_submissions(c: ContainerDep, client_name: str | None = None) -> list[SubmissionSummary]:
     return [summarize(s) for s in c.deps.submissions.list(client_name)]

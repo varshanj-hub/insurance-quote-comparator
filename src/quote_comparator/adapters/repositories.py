@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 import threading
 from datetime import UTC, datetime
 
@@ -57,6 +58,15 @@ class SqlSubmissionRepository:
         stmt = select(db.submissions.c.data).order_by(db.submissions.c.created_at)
         if client_name:
             stmt = stmt.where(db.submissions.c.client_name == client_name)
+        with self.engine.connect() as conn:
+            return [Submission.model_validate(r[0]) for r in conn.execute(stmt)]
+
+    def in_status_since(self, status: str, updated_before: datetime) -> builtins.list[Submission]:
+        stmt = (
+            select(db.submissions.c.data)
+            .where(db.submissions.c.status == status, db.submissions.c.updated_at < updated_before)
+            .order_by(db.submissions.c.created_at)
+        )
         with self.engine.connect() as conn:
             return [Submission.model_validate(r[0]) for r in conn.execute(stmt)]
 

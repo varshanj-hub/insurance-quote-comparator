@@ -5,7 +5,9 @@ from __future__ import annotations
 import functools
 import threading
 from collections.abc import Callable
+from datetime import datetime
 from importlib import resources
+from pathlib import Path
 from typing import Any, Concatenate, Literal, ParamSpec, TypeVar
 
 from quote_comparator import governance, observability
@@ -83,6 +85,7 @@ def create_submission(
     for index, (name, data) in enumerate(files, start=1):
         path = c.deps.files.put(f"uploads/{sub.submission_id}/{storage_name(index, name)}", data)
         stored.append({"name": name, "path": path})
+    sub.uploads = stored
     c.deps.submissions.save(sub)
     c.deps.audit.record(
         AuditEvent(
@@ -110,6 +113,75 @@ def storage_name(index: int, name: str) -> str:
 @_serialized
 def process(c: Container, submission_id: str, files: list[dict[str, str]]) -> Submission:
     return processing.run(c.processing_graph, c.deps, submission_id, files)
+
+
+INTERRUPTED_ERROR = (
+    "Processing was interrupted because the server restarted before it finished. "
+    "Use Retry to process the uploaded files again."
+)
+
+
+def recover_interrupted(c: Container, started_at: datetime) -> list[str]:
+    """Mark submissions left in 'processing' by an earlier server run as failed, so they can be retried.
+
+    Processing runs inside the API process, so a submission still 'processing' that was last saved before this
+    process started has nobody working on it any more. Returns the ids that were marked.
+    """
+    marked = []
+    for stale in c.deps.submissions.in_status_since(SubmissionStatus.PROCESSING.value, started_at):
+        with submission_lock(stale.submission_id):
+            sub = get_submission(c, stale.submission_id)
+            if sub.status != SubmissionStatus.PROCESSING:
+                continue
+            sub.status, sub.error = SubmissionStatus.FAILED, INTERRUPTED_ERROR
+            c.deps.submissions.save(sub)
+            c.deps.audit.record(
+                AuditEvent(submission_id=sub.submission_id, actor="system", action="processing_interrupted")
+            )
+            marked.append(sub.submission_id)
+    if marked:
+        observability.record_metric("processing_interrupted", len(marked))
+    return marked
+
+
+def _stored_uploads(c: Container, sub: Submission) -> list[dict[str, str]]:
+    if sub.uploads:
+        files = sub.uploads
+    else:  # submissions created before uploads were recorded: read the upload folder ("NN_name.pdf")
+        folder = Path(c.deps.files.path(f"uploads/{sub.submission_id}/x")).parent
+        paths = sorted(folder.glob("*")) if folder.is_dir() else []
+        files = [{"name": p.name.split("_", 1)[-1], "path": str(p)} for p in paths]
+    if not files or not all(Path(f["path"]).is_file() for f in files):
+        raise NotFoundError("The uploaded files for this submission are no longer available. Please upload again.")
+    return files
+
+
+@_serialized
+def retry(c: Container, submission_id: str, *, actor: str) -> tuple[Submission, list[dict[str, str]]]:
+    """Reset a failed submission and return the stored files to process again (from the start)."""
+    if not c.settings.pipeline_enabled:
+        raise PipelineDisabledError("Processing is switched off (PIPELINE_ENABLED=false).")
+    sub = get_submission(c, submission_id)
+    if sub.status != SubmissionStatus.FAILED:
+        raise governance.GovernanceError(f"Only a failed submission can be retried (status is '{sub.status.value}').")
+    files = _stored_uploads(c, sub)
+    processing.discard_checkpoint(c.processing_graph, submission_id)
+    c.deps.quotes.delete_for_submission(submission_id)
+    fresh = Submission(
+        submission_id=sub.submission_id,
+        client_name=sub.client_name,
+        building_name=sub.building_name,
+        requirements=sub.requirements,
+        uploads=files,
+        created_at=sub.created_at,
+    )
+    c.deps.submissions.save(fresh)
+    c.deps.audit.record(
+        AuditEvent(
+            submission_id=submission_id, actor=actor, action="retry_requested", detail={"previous_error": sub.error}
+        )
+    )
+    return fresh, files
 
 
 @_serialized

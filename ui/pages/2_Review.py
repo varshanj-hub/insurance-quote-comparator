@@ -17,9 +17,19 @@ if summary:
     if sub["status"] == "processing":
         st.info("Still processing - refresh in a moment.")
         st.button("Refresh")
+    if sub["status"] == "failed":
+        st.error(f"Processing failed: {sub.get('error') or 'unknown error'}")
+        if st.button("Retry processing", type="primary", key="retry"):
+            try:
+                res = api.post(f"/submissions/{sub['submission_id']}/retry")
+                st.success(f"{res['message']}. Refresh in a moment to see the result.")
+            except api.ApiError as exc:
+                st.error(str(exc))
     pending = [g for g in sub["clause_groups"] if not g["confirmed"]]
     critical = [f for f in sub["flags"] if f["severity"] == "critical" and f["resolution"] is None]
-    if sub["status"] != "needs_review":
+    if sub["status"] == "failed":
+        pass  # the error and the Retry button are shown above
+    elif sub["status"] != "needs_review":
         st.success("Nothing waiting for review on this submission.")
     else:
         with st.form("review"):

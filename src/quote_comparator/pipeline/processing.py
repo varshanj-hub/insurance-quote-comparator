@@ -317,6 +317,13 @@ def run(graph: Any, deps: PipelineDeps, submission_id: str, files: list[dict[str
     return _sub(deps, submission_id)
 
 
+def discard_checkpoint(graph: Any, submission_id: str) -> None:
+    """Forget a submission's saved graph state so it can be processed again from the start."""
+    checkpointer = getattr(graph, "checkpointer", None)
+    if checkpointer is not None and hasattr(checkpointer, "delete_thread"):
+        checkpointer.delete_thread(submission_id)
+
+
 def resume(graph: Any, deps: PipelineDeps, submission_id: str, decision: dict[str, Any]) -> Submission:
     """Resume a paused submission with the broker's review decisions."""
     observability.bind_context(submission_id=submission_id)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import builtins
+from datetime import datetime
 from typing import Protocol
 
 from quote_comparator.domain.models import (
@@ -45,6 +47,10 @@ class SubmissionRepository(Protocol):
     def get(self, submission_id: str) -> Submission | None: ...
 
     def list(self, client_name: str | None = None) -> list[Submission]: ...
+
+    def in_status_since(self, status: str, updated_before: datetime) -> builtins.list[Submission]:
+        """Submissions in `status` whose last save was before `updated_before`."""
+        ...
 
 
 class QuoteRepository(Protocol):

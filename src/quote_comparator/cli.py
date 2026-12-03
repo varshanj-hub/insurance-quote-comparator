@@ -119,6 +119,14 @@ def process(
 
 
 @cli.command()
+def retry(submission_id: str) -> None:
+    """Process a failed submission again from its stored uploads."""
+    c = get_container()
+    sub, files = svc.retry(c, submission_id, actor="cli")
+    _print_submission(svc.process(c, sub.submission_id, files))
+
+
+@cli.command()
 def status(submission_id: Annotated[str | None, typer.Argument()] = None) -> None:
     """Show one submission, or list all."""
     c = get_container()
