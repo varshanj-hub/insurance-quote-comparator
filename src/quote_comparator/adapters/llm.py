@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
 import re
 import threading
 import time
@@ -85,6 +86,25 @@ def chat_message(question: str, context: str) -> str:
 
 
 # =========================================================================== Gemini
+# Overload / rate-limit / timeout answers from the API are temporary: retry them with exponential backoff
+# (5 attempts: ~4, 8, 16, 32 s). Permanent errors (bad request, unknown model, auth) fail immediately.
+TRANSIENT_ATTEMPTS = 5
+TRANSIENT_BASE_DELAY_S = 4.0
+_TRANSIENT_RE = re.compile(
+    r"\b(429|500|502|503|504)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|DEADLINE_EXCEEDED|high demand|overloaded", re.I
+)
+_sleep = time.sleep
+
+
+def is_transient(exc: BaseException) -> bool:
+    seen: BaseException | None = exc
+    while seen is not None:  # the LangChain error wraps the google-genai one
+        if _TRANSIENT_RE.search(f"{type(seen).__name__} {seen}"):
+            return True
+        seen = seen.__cause__
+    return False
+
+
 class GeminiModel:
     name = "gemini"
 
@@ -105,7 +125,19 @@ class GeminiModel:
         from langchain_core.messages import HumanMessage, SystemMessage
 
         runnable = llm.with_structured_output(schema)
-        result = runnable.invoke([SystemMessage(content=system), HumanMessage(content=user)])
+        messages = [SystemMessage(content=system), HumanMessage(content=user)]
+        for attempt in range(1, TRANSIENT_ATTEMPTS + 1):
+            try:
+                result = runnable.invoke(messages)
+                break
+            except Exception as exc:
+                if attempt == TRANSIENT_ATTEMPTS or not is_transient(exc):
+                    raise
+                delay = TRANSIENT_BASE_DELAY_S * 2 ** (attempt - 1) * (0.75 + random.random() / 2)
+                log.warning(
+                    "llm_transient_error_retrying", attempt=attempt, delay_s=round(delay, 1), error=str(exc)[:200]
+                )
+                _sleep(delay)
         if isinstance(result, dict):
             result = schema.model_validate(result)
         if not isinstance(result, schema):

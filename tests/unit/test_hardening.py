@@ -252,3 +252,60 @@ def test_audit_times_are_returned_in_utc(tmp_path: Path) -> None:
     (event,) = log.events("s")
     assert event.at == at and event.at.tzinfo is not None  # SQLite returned a naive time before the fix
     engine.dispose()
+
+
+# --------------------------------------------------------------------------- Gemini transient errors
+class _FlakyRunnable:
+    def __init__(self, errors: list[Exception]) -> None:
+        self.errors, self.calls = errors, 0
+
+    def invoke(self, messages: object) -> MatchSuggestions:
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return MatchSuggestions()
+
+
+class _FakeChat:
+    def __init__(self, runnable: _FlakyRunnable) -> None:
+        self.runnable = runnable
+
+    def with_structured_output(self, schema: object) -> _FlakyRunnable:
+        return self.runnable
+
+
+def _gemini(monkeypatch: pytest.MonkeyPatch) -> tuple[object, list[float]]:
+    from quote_comparator.adapters import llm
+
+    slept: list[float] = []
+    monkeypatch.setattr(llm, "_sleep", slept.append)
+    return llm.GeminiModel.__new__(llm.GeminiModel), slept
+
+
+def test_gemini_retries_overload_errors_with_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    model, slept = _gemini(monkeypatch)
+    overloaded = RuntimeError("503 UNAVAILABLE. This model is currently experiencing high demand.")
+    wrapped = RuntimeError("Error calling model")
+    wrapped.__cause__ = RuntimeError("429 RESOURCE_EXHAUSTED")
+    runnable = _FlakyRunnable([overloaded, wrapped])
+    result = model._structured(_FakeChat(runnable), MatchSuggestions, "system", "user")  # type: ignore[attr-defined]
+    assert result == MatchSuggestions() and runnable.calls == 3  # used to crash on the first 503
+    assert len(slept) == 2 and slept[1] > slept[0]
+
+
+def test_gemini_does_not_retry_permanent_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    model, slept = _gemini(monkeypatch)
+    runnable = _FlakyRunnable([RuntimeError("404 NOT_FOUND. models/gemini-x is not available")])
+    with pytest.raises(RuntimeError, match="404"):
+        model._structured(_FakeChat(runnable), MatchSuggestions, "s", "u")  # type: ignore[attr-defined]
+    assert runnable.calls == 1 and slept == []
+
+
+def test_gemini_gives_up_after_the_last_attempt(monkeypatch: pytest.MonkeyPatch) -> None:
+    from quote_comparator.adapters import llm
+
+    model, slept = _gemini(monkeypatch)
+    runnable = _FlakyRunnable([RuntimeError("503 UNAVAILABLE")] * 10)
+    with pytest.raises(RuntimeError, match="503"):
+        model._structured(_FakeChat(runnable), MatchSuggestions, "s", "u")  # type: ignore[attr-defined]
+    assert runnable.calls == llm.TRANSIENT_ATTEMPTS and len(slept) == llm.TRANSIENT_ATTEMPTS - 1
