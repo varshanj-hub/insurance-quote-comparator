@@ -39,6 +39,15 @@ def test_health(client):
     assert client.get("/health").json()["status"] == "ok"
 
 
+def test_root_redirects_to_the_docs(client):
+    # Opening the bare API address in a browser used to give a 404
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code in (302, 307)
+    assert r.headers["location"] == "/docs"
+    assert client.get("/").status_code == 200  # the docs page itself
+    assert "/" not in client.get("/openapi.json").json()["paths"]  # not part of the API contract
+
+
 def test_full_api_flow(client, demo_files):
     sid = _upload(client, demo_files)
     sub = client.get(f"/submissions/{sid}").json()

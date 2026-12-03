@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from quote_comparator import application, observability
 from quote_comparator.api.routers import chat, health, review, submissions
@@ -73,6 +73,11 @@ def create_app() -> FastAPI:
     api.add_exception_handler(IngestionError, handler(400))
     api.add_exception_handler(ValueError, handler(400))
     api.add_exception_handler(PipelineDisabledError, handler(503))
+
+    @api.get("/", include_in_schema=False)
+    async def root() -> RedirectResponse:
+        """People open the bare address in a browser: send them to the interactive docs instead of a 404."""
+        return RedirectResponse(url="/docs")
 
     for r in (health.router, submissions.router, review.router, chat.router):
         api.include_router(r)
