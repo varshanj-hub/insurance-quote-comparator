@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     # Comparison
     scenario_losses: list[float] = [100_000, 1_000_000, 5_000_000]
 
+    # Logging level of the API (DEBUG, INFO, WARNING, ERROR). `qc dev` uses WARNING unless LOG_LEVEL is set.
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
     # Local run (`qc dev` / `qc serve`): preferred ports; `qc dev` moves to the next free port if one is busy.
     api_port: int = Field(default=8010, ge=1, le=65535)
     ui_port: int = Field(default=8501, ge=1, le=65535)

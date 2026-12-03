@@ -17,12 +17,13 @@ from quote_comparator.application import NotFoundError, PipelineDisabledError
 from quote_comparator.bootstrap import get_container
 from quote_comparator.governance import GovernanceError
 from quote_comparator.services.ingestion import IngestionError
+from quote_comparator.settings import Settings
 
 log = observability.get_logger(__name__)
 
 
 def create_app() -> FastAPI:
-    observability.configure_logging(json_logs=True)
+    observability.configure_logging(Settings().log_level, json_logs=True)  # no get_settings(): it creates DATA_DIR
 
     @asynccontextmanager
     async def lifespan(api: FastAPI) -> AsyncIterator[None]:

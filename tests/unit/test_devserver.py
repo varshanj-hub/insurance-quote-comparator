@@ -66,3 +66,23 @@ def test_port_settings_default_and_come_from_env(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("API_PORT", "0")
     with pytest.raises(ValueError):
         Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_children_get_our_ports_and_low_memory_quiet_defaults_that_yield_to_the_user() -> None:
+    ports = devserver.DevPorts(api=8011, ui=8502)
+    env = devserver.child_env(ports, {"API_URL": "http://localhost:8000", "PATH": "x"})
+    assert env["API_URL"] == "http://127.0.0.1:8011"  # a stale .env/localhost value never wins
+    assert (env["API_PORT"], env["UI_PORT"], env["PATH"]) == ("8011", "8502", "x")
+    assert (env["OPENBLAS_NUM_THREADS"], env["LOG_LEVEL"]) == ("1", "WARNING")
+    env = devserver.child_env(ports, {"OPENBLAS_NUM_THREADS": "4", "LOG_LEVEL": "DEBUG"})
+    assert (env["OPENBLAS_NUM_THREADS"], env["LOG_LEVEL"]) == ("4", "DEBUG")
+
+
+def test_log_level_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LOG_LEVEL", raising=False)
+    assert Settings(_env_file=None).log_level == "INFO"  # type: ignore[call-arg]
+    monkeypatch.setenv("LOG_LEVEL", "WARNING")
+    assert Settings(_env_file=None).log_level == "WARNING"  # type: ignore[call-arg]
+    monkeypatch.setenv("LOG_LEVEL", "LOUD")
+    with pytest.raises(ValueError):
+        Settings(_env_file=None)  # type: ignore[call-arg]

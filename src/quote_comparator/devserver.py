@@ -14,7 +14,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import FrameType
@@ -213,6 +213,18 @@ class DevPorts:
         return f"http://{HOST}:{self.ui}"
 
 
+def child_env(ports: DevPorts, base: Mapping[str, str]) -> dict[str, str]:
+    """Environment for the API and the UI. The ports and URL are always ours; the defaults below yield to the user's."""
+    env = {**base, "API_URL": ports.api_url, "API_PORT": str(ports.api), "UI_PORT": str(ports.ui)}
+    # OpenBLAS (via numpy/pandas) reserves a buffer per CPU thread at import. On a laptop with little free memory
+    # that alone made the API exit at startup ("OpenBLAS error: Memory allocation still failed"). The app does
+    # almost no numeric work, so one thread costs nothing.
+    env.setdefault("OPENBLAS_NUM_THREADS", "1")
+    # The API logs every request at INFO; in a terminal that buries the URLs and real problems. Warnings still show.
+    env.setdefault("LOG_LEVEL", "WARNING")
+    return env
+
+
 def run_dev(
     api_port: int,
     ui_port: int,
@@ -232,11 +244,7 @@ def run_dev(
     api = choose_port(api_port, "api", say=say)
     ui = choose_port(ui_port, "ui", avoid=[api], say=say)
     ports = DevPorts(api, ui)
-    env = {**os.environ, "API_URL": ports.api_url, "API_PORT": str(api), "UI_PORT": str(ui)}
-    # OpenBLAS (via numpy/pandas) reserves a buffer per CPU thread at import. On a laptop with little free memory
-    # that alone made the API exit at startup ("OpenBLAS error: Memory allocation still failed"). The app does
-    # almost no numeric work, so one thread costs nothing. An explicit setting is kept.
-    env.setdefault("OPENBLAS_NUM_THREADS", "1")
+    env = child_env(ports, os.environ)
     procs: list[subprocess.Popen[bytes]] = []
     _kill_children_with_this_process()
     with _interrupts_raise():
