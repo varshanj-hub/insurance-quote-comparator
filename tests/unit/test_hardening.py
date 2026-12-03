@@ -337,3 +337,23 @@ def test_extraction_prompt_marks_exclusions_as_excluded() -> None:
     prompt = llm.load_prompt(llm.EXTRACT_PROMPT)
     assert 'exclusion: "Excluded"' in prompt  # v1 told the model to write "Included" for every name-only clause
     assert llm.load_prompt("extract_quote.v1.md")  # earlier versions are kept for the audit trail
+
+
+def test_default_models_are_flash_lite_and_provider_stays_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    # gemini-3.5-flash was overloaded (503) throughout testing; flash-lite scored 99.3% (REPORT-2.md).
+    for var in ("LLM_PROVIDER", "EXTRACT_MODEL", "CHAT_MODEL"):
+        monkeypatch.delenv(var, raising=False)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.llm_provider == "offline"
+    assert settings.extract_model == "gemini-3.5-flash-lite"
+    assert settings.chat_model == "gemini-3.5-flash-lite"
+    example = (Path(__file__).parents[2] / ".env.example").read_text(encoding="utf-8")
+    assert "LLM_PROVIDER=offline" in example
+    assert "EXTRACT_MODEL=gemini-3.5-flash-lite" in example
+    assert "CHAT_MODEL=gemini-3.5-flash-lite" in example
+
+
+def test_dockerfile_pins_the_uv_image() -> None:
+    dockerfile = (Path(__file__).parents[2] / "docker" / "Dockerfile").read_text(encoding="utf-8")
+    assert "astral-sh/uv:latest" not in dockerfile
+    assert "astral-sh/uv:0." in dockerfile

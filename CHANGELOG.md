@@ -5,7 +5,8 @@
   continue; submissions left 'processing' by a restart are marked failed at startup; failed submissions can be
   retried (`POST /submissions/{id}/retry`, Review page button, `qc retry`).
 - `qc eval` reuses the persistent LLM cache (`LLM_CACHE_DIR`) and counts calls against the shared daily cap.
-- Default Gemini models moved to `gemini-3.5-flash` / `gemini-3.5-flash-lite` (2.5 returns 404 for new keys).
+- Default Gemini model is `gemini-3.5-flash-lite` for both extraction and chat (2.5 returns 404 for new keys;
+  `gemini-3.5-flash` was overloaded throughout testing). The uv image in `docker/Dockerfile` is pinned (0.13.12).
 - Docker: the image is built once (not three times in parallel) and uv install parallelism is capped;
   `UV_COMPILE_BYTECODE=0` skips bytecode precompilation on low-memory machines.
 - Tests: `TEST_DATABASE_URL` runs the container-based tests against PostgreSQL (all 91 pass on PostgreSQL 16).

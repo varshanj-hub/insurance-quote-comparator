@@ -13,7 +13,8 @@ ENV PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/app/.venv
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+# Pinned so rebuilds are reproducible; bump deliberately together with uv.lock.
+COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /usr/local/bin/uv
 WORKDIR /app
 
 # dependency layer (cached until pyproject/uv.lock change)
