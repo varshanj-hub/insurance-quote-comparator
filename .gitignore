@@ -12,3 +12,5 @@ evals/reports/
 .import_linter_cache/
 # verification reports are kept locally, not in git
 REPORT*.md
+# Streamlit secrets (API keys)
+.streamlit/secrets.toml

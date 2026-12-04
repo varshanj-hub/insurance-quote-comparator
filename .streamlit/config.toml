@@ -1,0 +1,20 @@
+# Streamlit settings for the public demo (streamlit_app.py). Colours match the web app in src/quote_comparator/web.
+
+[theme]
+base = "dark"
+primaryColor = "#2dd4bf"
+backgroundColor = "#080b13"
+secondaryBackgroundColor = "#121827"
+textColor = "#e8ecf4"
+font = "sans serif"
+
+[server]
+# Same per-file limit as the API (MAX_FILE_MB)
+maxUploadSize = 10
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
+
+[browser]
+gatherUsageStats = false
