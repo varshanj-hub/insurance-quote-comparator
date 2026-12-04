@@ -25,6 +25,9 @@ dependencies = [
     "typer>=0.12",
     "structlog>=24.1",
     "pyyaml>=6.0",
+    # The public demo (streamlit_app.py) on Streamlit Community Cloud. A regular dependency, not an extra: Cloud
+    # installs from uv.lock, which takes precedence over requirements.txt, and does not document installing extras.
+    "streamlit>=1.45",
 ]
 
 [project.optional-dependencies]
