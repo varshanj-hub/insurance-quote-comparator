@@ -13,8 +13,10 @@ per server process unless DATA_DIR is set in secrets or the environment, so it r
 
 from __future__ import annotations
 
+import hashlib
 import html
 import io
+import logging
 import os
 import sys
 import tempfile
@@ -24,6 +26,8 @@ import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+from pydantic import SecretStr
 
 ROOT = Path(__file__).resolve().parent
 try:  # installed by uv from uv.lock (editable); fall back to the source tree if the project itself was not installed
@@ -56,33 +60,70 @@ EXAMPLE_QUESTIONS = (
     "Which insurers cover terrorism?",
 )
 STEPS = ("Uploading", "Reading PDFs", "Extracting", "Checking", "Building report")
+log = logging.getLogger("quote_comparator.streamlit_app")
 BANNER = "Live demo - upload synthetic quotes only, never real client documents. Data resets when the app restarts."
 
 
 # --------------------------------------------------------------------------- configuration
 def secret_values() -> dict[str, str]:
-    """Root-level secrets we use, as strings. Empty when there is no secrets file (local runs)."""
+    """Root-level secrets we use, as stripped strings (key names matched case-insensitively).
+
+    Read on every script run, never cached: Streamlit reloads st.secrets when they change, and the live container is
+    keyed on the resulting configuration (see live_container). Empty when there is no secrets file (local runs); any
+    other problem reading them is logged (never the values) instead of silently falling back to offline.
+    """
     try:
-        return {k: str(st.secrets[k]) for k in SECRET_KEYS if k in st.secrets}
-    except Exception:  # no secrets.toml: StreamlitSecretNotFoundError or FileNotFoundError, depending on version
+        raw = st.secrets.to_dict()
+    except FileNotFoundError:  # StreamlitSecretNotFoundError: no secrets.toml
         return {}
+    except Exception as exc:
+        log.warning("streamlit_secrets_unreadable: %s", type(exc).__name__)
+        return {}
+    wanted = set(SECRET_KEYS)
+    return {
+        str(k).upper(): str(v).strip()
+        for k, v in raw.items()
+        if str(k).upper() in wanted and not isinstance(v, dict) and str(v).strip()
+    }
 
 
 def configured(key: str) -> str | None:
     """st.secrets first, then a real environment variable."""
-    return secret_values().get(key) or os.environ.get(key) or None
+    return secret_values().get(key) or (os.environ.get(key) or "").strip() or None
 
 
-def live_settings_overrides() -> dict[str, Any]:
-    """Settings for uploads. Unset keys fall back to environment variables and .env (pydantic-settings)."""
-    overrides: dict[str, Any] = {}
-    for key in ("GOOGLE_API_KEY", "LLM_PROVIDER", "EXTRACT_MODEL", "CHAT_MODEL"):
-        value = secret_values().get(key)
+def live_settings() -> Settings:
+    """Settings for uploads, every key applied explicitly with its type.
+
+    Keys missing from st.secrets and the environment fall back to .env and the Settings defaults (pydantic-settings).
+    """
+    kwargs: dict[str, Any] = {"database_url": ""}
+    provider = configured("LLM_PROVIDER")
+    if provider:
+        kwargs["llm_provider"] = provider.lower()
+    key = configured("GOOGLE_API_KEY")
+    if key:
+        kwargs["google_api_key"] = SecretStr(key)
+    for name in ("EXTRACT_MODEL", "CHAT_MODEL"):
+        value = configured(name)
         if value:
-            overrides[key.lower()] = value
+            kwargs[name.lower()] = value
     cap = configured("MAX_LLM_CALLS_PER_DAY")
-    overrides["max_llm_calls_per_day"] = int(cap) if cap else DEMO_DAILY_LLM_CALLS
-    return overrides
+    kwargs["max_llm_calls_per_day"] = int(float(cap)) if cap else DEMO_DAILY_LLM_CALLS
+    return Settings(**kwargs)
+
+
+def config_fingerprint(settings: Settings) -> str:
+    """Identifies the effective upload configuration. The key enters only as a hash; nothing here is displayed."""
+    key = settings.google_api_key.get_secret_value() if settings.google_api_key else ""
+    parts = (
+        settings.llm_provider,
+        settings.extract_model,
+        settings.chat_model,
+        str(settings.max_llm_calls_per_day),
+        hashlib.sha256(key.encode()).hexdigest(),
+    )
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
 
 
 def redact(text: object) -> str:
@@ -118,16 +159,37 @@ def sample_container() -> Container:
     return build_container(settings)
 
 
-@st.cache_resource(show_spinner=False)
 def live_container() -> tuple[Container | None, str | None]:
-    """The configured provider for uploads, or (None, reason) if it cannot start (e.g. Gemini without a key)."""
+    """The configured provider for uploads, or (None, reason) if it cannot start (e.g. Gemini without a key).
+
+    The settings are read from st.secrets on every run and the container is cached per configuration, so a secrets
+    change takes effect on the next run instead of a container built from older (or missing) secrets being reused.
+    """
     try:
-        settings = Settings(data_dir=data_root() / "live", database_url="", **live_settings_overrides())
-        if settings.llm_provider == "offline":
-            return sample_container(), None  # same model: share the samples container
-        return build_container(settings), None
+        settings = live_settings()
     except Exception as exc:
         return None, redact(exc)
+    return _live_container(config_fingerprint(settings), settings)
+
+
+@st.cache_resource(show_spinner=False)
+def _live_container(fingerprint: str, _settings: Settings) -> tuple[Container | None, str | None]:
+    """Cached by fingerprint; _settings is not hashed (leading underscore), the fingerprint stands for it."""
+    if _settings.llm_provider == "offline":
+        log.info("streamlit_live_container provider=offline")
+        return sample_container(), None  # same model: share the samples container
+    try:
+        settings = _settings.model_copy(update={"data_dir": data_root() / f"live-{fingerprint[:8]}"})
+        container = build_container(settings)
+    except Exception as exc:
+        return None, redact(exc)
+    log.info("streamlit_live_container provider=%s model=%s", settings.llm_provider, settings.extract_model)
+    return container, None
+
+
+def provider_status(live: Container | None) -> str:
+    """Non-secret footer line: the model that reads uploads (the sample quotes always use the offline model)."""
+    return f"AI provider: {live.deps.llm.name if live is not None else 'offline'}"
 
 
 def uses_gemini(c: Container | None) -> bool:
@@ -657,7 +719,8 @@ def main() -> None:
         upload_form(live, live_error)
     st.markdown(
         '<p class="qc-muted" style="text-align:center;margin-top:2rem">Draft output for broker review. '
-        "Synthetic demo data.</p>",
+        "Synthetic demo data.</p>"
+        f'<p class="qc-muted qc-provider" style="text-align:center">{esc(provider_status(live))}</p>',
         unsafe_allow_html=True,
     )
 

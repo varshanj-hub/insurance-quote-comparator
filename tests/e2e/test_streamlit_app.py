@@ -164,3 +164,75 @@ def test_error_text_hides_a_key_that_only_dotenv_provides(tmp_path: Path, monkey
     monkeypatch.chdir(tmp_path)  # Settings reads .env from the working directory
     (tmp_path / ".env").write_text(f"GOOGLE_API_KEY={FAKE_KEY}\n", encoding="utf-8")
     assert FAKE_KEY not in streamlit_app.redact(f"failed: key={FAKE_KEY}")
+
+
+GEMINI_SECRETS = {
+    "LLM_PROVIDER": "gemini",
+    "GOOGLE_API_KEY": FAKE_KEY,
+    "EXTRACT_MODEL": "gemini-test-extract",
+    "CHAT_MODEL": "gemini-test-chat",
+    "MAX_LLM_CALLS_PER_DAY": 7,  # a TOML integer, as on Streamlit Cloud
+}
+
+
+def test_gemini_in_secrets_is_used_for_uploads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """LLM_PROVIDER="gemini" in st.secrets: uploads are read by Gemini with every secret applied, never offline."""
+    from quote_comparator.adapters import llm
+
+    seen: list[llm.GeminiModel] = []
+
+    def fake_extract(self: llm.GeminiModel, document: object, feedback: str | None = None) -> object:
+        seen.append(self)  # stop before any network call
+        raise llm.LLMError("fake gemini extraction")
+
+    monkeypatch.setattr(llm.GeminiModel, "extract_quote", fake_extract)
+    at = app(tmp_path, **GEMINI_SECRETS).run()
+    assert not at.exception
+    page = text(at)
+    assert "AI provider: gemini" in page and FAKE_KEY not in page
+    assert "Read by Gemini (gemini-test-extract)" in page
+
+    at.get("file_uploader")[0].set_value(b1_pdfs(2)).run()
+    at.button(key="compare").click().run()
+    assert not at.exception
+    assert seen, "uploads did not reach the Gemini model"
+    assert {m.extract_model for m in seen} == {"gemini-test-extract"} and seen[0].chat_model == "gemini-test-chat"
+    errors = " ".join(e.value for e in at.error)
+    assert "Offline demo mode" not in errors and FAKE_KEY not in errors
+    assert at.session_state["gemini_runs"] == 1
+
+
+def test_samples_stay_offline_when_gemini_is_configured(tmp_path: Path) -> None:
+    at = app(tmp_path, **GEMINI_SECRETS).run()
+    at.button(key="sample").click().run()  # a real Gemini call with the fake key would fail
+    assert not at.exception and not at.error, [e.value for e in at.error]
+    assert at.session_state["kind"] == "sample"
+
+
+def test_footer_shows_offline_without_gemini(tmp_path: Path) -> None:
+    at = app(tmp_path).run()
+    assert "AI provider: offline" in text(at)
+
+
+def test_a_secrets_change_takes_effect_without_a_restart(tmp_path: Path) -> None:
+    """The live container is cached per configuration, not built once from the secrets of the first run."""
+    at = app(tmp_path).run()
+    assert "AI provider: offline" in text(at)
+    for key, value in GEMINI_SECRETS.items():
+        at.secrets[key] = value
+    at.run()
+    assert "AI provider: gemini" in text(at)
+
+
+def test_live_settings_apply_every_secret_with_its_type(monkeypatch: pytest.MonkeyPatch) -> None:
+    import streamlit_app
+    from pydantic import SecretStr
+
+    values = {k: str(v) for k, v in GEMINI_SECRETS.items()} | {"LLM_PROVIDER": " Gemini "}
+    monkeypatch.setattr(streamlit_app, "secret_values", lambda: {k: v.strip() for k, v in values.items()})
+    settings = streamlit_app.live_settings()
+    assert settings.llm_provider == "gemini"
+    assert isinstance(settings.google_api_key, SecretStr) and settings.google_api_key.get_secret_value() == FAKE_KEY
+    assert (settings.extract_model, settings.chat_model) == ("gemini-test-extract", "gemini-test-chat")
+    assert settings.max_llm_calls_per_day == 7 and isinstance(settings.max_llm_calls_per_day, int)
+    assert FAKE_KEY not in streamlit_app.config_fingerprint(settings)

@@ -66,6 +66,8 @@ includes Streamlit, and reads the theme from `.streamlit/config.toml`.
 ## Test the deployed app
 
 1. The page opens with the header and the yellow "Live demo" banner. There is no sidebar or Streamlit menu.
+   The footer says which model reads uploads: **AI provider: gemini** when the Gemini secrets are in effect,
+   otherwise **AI provider: offline**. The key itself is never shown.
 2. Click **Try with sample quotes**. Within a few seconds you should see:
    - four insurer cards, with Oasis Shield as the AI recommendation and Dune Line as the cheapest;
    - flag chips on some cards;
@@ -78,7 +80,7 @@ includes Streamlit, and reads the theme from `.streamlit/config.toml`.
 ## Manage the app
 
 - **Change secrets**: on share.streamlit.io, open the app's **⋮** menu, then **Settings → Secrets**. Edit, then
-  **Save**. The app restarts with the new values.
+  **Save**. The new values apply on the next page load, without a reboot; check the "AI provider" footer.
 - **Update the code**: push to `main`. Community Cloud redeploys automatically.
 - **Logs and restarts**: open the app, then **Manage app** (bottom right) for logs and **Reboot app**.
 - **Sleep**: apps without traffic for 12 hours go to sleep. The next visitor wakes the app with one click, and
