@@ -23,6 +23,15 @@ text. All output is marked **DRAFT** until a reviewer and a separate approver si
 |---|---|---|
 | ![Upload](docs/screenshots/01-upload-1366x768.png) | ![Questions with cited answers](docs/screenshots/05-ask-the-quotes-1366x768.png) | ![Results on a phone](docs/screenshots/06-results-mobile.png) |
 
+## Live demo
+
+**[Open the live demo](https://YOUR-APP.streamlit.app)** <!-- replace with the Streamlit Community Cloud URL -->
+
+A one-page public demo built with Streamlit (`streamlit_app.py`). Click **Try with sample quotes** to compare four
+synthetic quotes with the built-in offline model, or upload 2-6 synthetic quotation PDFs. Uploads and results are
+temporary and reset when the app restarts; never upload real client documents. To deploy your own copy, see
+[DEPLOY-STREAMLIT.md](DEPLOY-STREAMLIT.md). To run it locally: `uv run streamlit run streamlit_app.py`.
+
 ## Features
 
 - **One-page web app**: drag-and-drop upload of 2-6 PDFs with optional client requirements, live progress, one
@@ -214,6 +223,7 @@ src/quote_comparator/
   api/           FastAPI app and routers
   web/           the web app (index.html, static/app.css, static/app.js)
   resources/     versioned prompts, clause library seed, demo specs and PDFs
+streamlit_app.py the public demo for Streamlit Community Cloud (config in .streamlit/)
 tools/           synthetic data generator; page_flow.py (the web app's API calls, used in tests)
 tests/           unit, integration and end-to-end tests
 evals/           evaluation datasets
