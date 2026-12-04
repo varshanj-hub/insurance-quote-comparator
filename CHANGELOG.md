@@ -8,7 +8,7 @@
   Limits: 3 Gemini comparisons and 20 questions per session, 60 model calls per day by default. Settings come from
   `st.secrets` (then the environment and `.env`) and are never shown; error text hides the API key. Data goes to
   a temporary folder unless `DATA_DIR` is set. Streamlit is a regular dependency again, because Community Cloud
-  installs from `uv.lock`.
+  installs from `uv.lock`. Deployment steps are in `DEPLOY-STREAMLIT.md`.
 - Web UI: the multi-page Streamlit UI is replaced by one page served by the API at `/` (assets under `/static`):
   drag-and-drop upload with optional client requirements, a step indicator driven by the submission status,
   insurer cards (AI recommendation and cheapest marked, open flags as chips), Excel/Word downloads and cited Q&A.
