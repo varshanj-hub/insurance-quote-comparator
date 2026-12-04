@@ -29,8 +29,8 @@ text. All output is marked **DRAFT** until a reviewer and a separate approver si
 
 A one-page public demo built with Streamlit (`streamlit_app.py`). Click **Try with sample quotes** to compare four
 synthetic quotes with the built-in offline model, or upload 2-6 synthetic quotation PDFs. Uploads and results are
-temporary and reset when the app restarts; never upload real client documents. To deploy your own copy, see
-[DEPLOY-STREAMLIT.md](DEPLOY-STREAMLIT.md). To run it locally: `uv run streamlit run streamlit_app.py`.
+temporary and reset when the app restarts; never upload real client documents. To run it locally:
+`uv run streamlit run streamlit_app.py`.
 
 ## Features
 
