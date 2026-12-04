@@ -58,7 +58,7 @@ Caveats:
 | Planted issues detected (premium error, SI mismatch, USD quote, hidden prompt injection, revision, decline, short validity) | 7 / 7 | 7 / 7 |
 | Equivalent-name matching (precision / recall vs gold groups) | 92.3% / 92.3% | 100% / 100% |
 | Chat answers correct / citations verified (13 questions incl. refusals) | 92.3% / 100% | 100% / 100% |
-| Tests | 116 on SQLite (+3 PostgreSQL-only), 119 on PostgreSQL | |
+| Tests | 135 on SQLite (+3 PostgreSQL-only); last PostgreSQL run 119, before the web page (REPORT-3) | |
 
 Matching precision is lower mainly because of the two shortened clause names above, which Gemini matched to their
 equivalents but which are not in the gold set. The chat miss ("Which insurers cover terrorism?") named the three
@@ -92,26 +92,28 @@ More in [docs/screenshots/](docs/screenshots/) (selected files and requirements;
 - **Validation**: premium arithmetic, sums insured, rate ranges, "to be advised" wording, short validity.
 - **Comparability** before ranking: currency, total sum insured, period, valuation basis; revisions supersede
   older versions; declines are shown.
-- **Equivalent clause names**: saved library first, LLM suggestions for the rest, **broker confirms**, and
-  confirmed matches are reused automatically next time.
-- **Broker review pause**: LangGraph `interrupt()`; resumes with the broker's decisions. Checkpoints are stored in
+- **Equivalent clause names**: saved library first, LLM suggestions for the rest, then a confirmation, and
+  confirmed matches are reused automatically next time. The web page confirms every suggestion itself; through
+  the API (`/review`) a broker can confirm or reject each one.
+- **Review pause**: LangGraph `interrupt()`; resumes with the review decisions. Checkpoints are stored in
   PostgreSQL when `DATABASE_URL` is PostgreSQL (any API instance can resume) and in a SQLite file for local runs.
 - **Deductible scenarios**: what the client actually bears on 100k / 1M / 5M losses.
 - **Recommendation** against client requirements (budget, must-have covers, deductible tolerance, financing), with
   a **number checker** that flags any figure not found in the verified data.
-- **Cited Q&A**, **verify a cell against the PDF**, **corrections** (logged, re-validated, outputs rebuilt).
+- **Cited Q&A** on the page; **verify a cell against the PDF** and **corrections** (logged, re-validated, outputs
+  rebuilt) through the API.
 - **Governance**: maker-checker approval, critical flags block approval, audit trail, kill switches, commission
   deliberately excluded from AI inputs, DRAFT marking until approved.
 - **Guardrails**: hidden PDF text removed before the LLM and flagged, injection patterns, chat scope check,
   wording rules, safe calculator.
-- **Operations**: LLM cache and duplicate-file reuse, daily LLM call cap, metrics, audit, client portfolio view.
+- **Operations**: LLM cache and duplicate-file reuse, daily LLM call cap, metrics, audit, client portfolio (API).
 
 ## Quick start
 
 Requirements: Python 3.11+ and [uv](https://docs.astral.sh/uv/). No API key is needed for the demo.
 
 ```bash
-uv sync --all-extras      # install
+uv sync                   # install (add --extra postgres to use PostgreSQL)
 uv run qc dev             # start the app
 ```
 
@@ -126,7 +128,8 @@ Drop in the demo quotes from `src/quote_comparator/resources/demo/pdfs/` (for ex
 check at `/health`.
 
 Other commands: `uv run qc demo` processes the 4 demo buildings from the command line, `uv run pytest` runs the
-tests, and `uv run qc serve` runs the server in the foreground without the busy-port handling.
+tests, and `uv run qc serve` runs the server in the foreground (it stops with a message if the port is busy
+instead of moving to the next one).
 
 ### Troubleshooting
 
@@ -163,7 +166,7 @@ TEST_DATABASE_URL=postgresql+psycopg://app:app_dev_password@localhost:5432/quote
 # in .env
 LLM_PROVIDER=gemini
 GOOGLE_API_KEY=your-key
-EXTRACT_MODEL=gemini-3.5-flash-lite   # the default; scored 99.3% on the original 14 quotes
+EXTRACT_MODEL=gemini-3.5-flash-lite   # the default (accuracy: see Results)
 CHAT_MODEL=gemini-3.5-flash-lite
 ```
 Model IDs change over time (`gemini-2.5-*` returns 404 for new keys); copy current IDs from Google AI Studio.
@@ -245,6 +248,7 @@ docs/            architecture, governance (controls + risk register), model card
 ## Development
 
 ```bash
+make dev       # uv run qc dev
 make check     # ruff, format, mypy, import-linter, pytest
 make eval      # evaluation report
 make data      # regenerate synthetic specs + PDFs
@@ -252,8 +256,8 @@ make data      # regenerate synthetic specs + PDFs
 
 ## Known limitations and path to scale
 
-What the system does **not** do yet, from the open findings of the verification reports (REPORT.md section 7,
-REPORT-2.md section 7, REPORT-3.md section 7), with the suggested next step.
+What the system does **not** do yet, from the open findings of the verification reports (REPORT.md to
+REPORT-3.md section 7, REPORT-5.md section 6), with the suggested next step.
 
 **Data and accuracy**
 
@@ -269,6 +273,16 @@ REPORT-2.md section 7, REPORT-3.md section 7), with the suggested next step.
 - **No automatic model fallback.** `gemini-3.5-flash` returned 503 "high demand" throughout testing; both models
   now default to `gemini-3.5-flash-lite`, and calls retry with backoff, but a busy day can still fail a quote.
   Next: fall back to the other model after repeated 503s.
+
+**Web page**
+
+- **The page confirms every suggested clause match without anyone looking at it**, and confirmed matches are
+  saved to the shared clause library and reused for later submissions, so a wrong suggestion would be reused
+  silently (the confirmation is audited). Next: auto-confirm only matches above a confidence threshold and leave
+  the rest for a broker, or keep the page's confirmations out of the shared library.
+- **Everyone using the page is the same demo user** (`demo.broker`) in the audit trail. Next: SSO (see below).
+- Sign-off, corrections, "verify a cell", the client portfolio and the ops summary are API-only (`/docs`).
+- Tested in Chromium only (headless Chrome 158); not yet in Firefox or Safari, or with a screen reader.
 
 **Running more than one API process**
 
