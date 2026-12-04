@@ -1,8 +1,7 @@
-"""`qc dev`: run the API and the Streamlit UI together on this machine, on free ports, and stop both together.
+"""`qc dev`: run the app (API + web page) on this machine on a free port, and stop it cleanly.
 
-Everything binds to 127.0.0.1 and the UI is given the API's exact 127.0.0.1 URL. On Windows, `localhost` can
-resolve to ::1 first, and WSL forwards its own services to localhost, so a "localhost" URL can reach a different
-program than the one started here.
+It binds to 127.0.0.1 and prints that exact URL. On Windows, `localhost` can resolve to ::1 first, and WSL forwards
+its own services to localhost, so a "localhost" URL can reach a different program than the one started here.
 """
 
 from __future__ import annotations
@@ -15,15 +14,12 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
-from pathlib import Path
 from types import FrameType
 
 import httpx
 
 HOST = "127.0.0.1"
 MAX_PORT_TRIES = 50
-UI_SCRIPT = Path(__file__).resolve().parents[2] / "ui" / "app.py"  # source checkout (uv sync installs editable)
 
 
 class DevServerError(RuntimeError):
@@ -54,14 +50,11 @@ def choose_port(
     preferred: int,
     name: str,
     *,
-    avoid: Sequence[int] = (),
     is_free: Callable[[int], bool] = port_is_free,
     say: Callable[[str], None] = print,
 ) -> int:
     """The preferred port if free, else the next free one (saying which port was busy and what is used instead)."""
     for port in range(preferred, min(preferred + MAX_PORT_TRIES, 65536)):
-        if port in avoid:
-            continue
         if is_free(port):
             if port != preferred:
                 say(f"Port {preferred} ({name}) is already in use; using port {port} instead.")
@@ -109,7 +102,7 @@ def stop(procs: Sequence[subprocess.Popen[bytes]], grace_s: float = 10) -> None:
 
 
 def _kill_children_with_this_process() -> None:
-    """Windows: if `qc dev` is killed outright (closed terminal, Task Manager), take the API and UI with it.
+    """Windows: if `qc dev` is killed outright (closed terminal, Task Manager), take the server with it.
 
     This process joins a job object that kills all its processes when its last handle closes, which happens when
     this process ends however it ends. Children (and the venv launcher's real interpreter) join the job when they
@@ -161,7 +154,7 @@ def _kill_children_with_this_process() -> None:
         if kernel32.SetInformationJobObject(job, extended_limit_information, ctypes.byref(info), ctypes.sizeof(info)):
             # The handle is deliberately never closed: closing it is what kills the job, at process exit.
             kernel32.AssignProcessToJobObject(job, kernel32.GetCurrentProcess())
-    except (OSError, ctypes.ArgumentError):  # best effort: without it, Ctrl+C still stops both
+    except (OSError, ctypes.ArgumentError):  # best effort: without it, Ctrl+C still stops the server
         return
 
 
@@ -199,89 +192,47 @@ def _interrupts_raise() -> Iterator[None]:
             signal.signal(sig, handler)
 
 
-@dataclass(frozen=True)
-class DevPorts:
-    api: int
-    ui: int
-
-    @property
-    def api_url(self) -> str:
-        return f"http://{HOST}:{self.api}"
-
-    @property
-    def ui_url(self) -> str:
-        return f"http://{HOST}:{self.ui}"
+def app_url(port: int) -> str:
+    return f"http://{HOST}:{port}"
 
 
-def child_env(ports: DevPorts, base: Mapping[str, str]) -> dict[str, str]:
-    """Environment for the API and the UI. The ports and URL are always ours; the defaults below yield to the user's."""
-    env = {**base, "API_URL": ports.api_url, "API_PORT": str(ports.api), "UI_PORT": str(ports.ui)}
-    # OpenBLAS (via numpy/pandas) reserves a buffer per CPU thread at import. On a laptop with little free memory
-    # that alone made the API exit at startup ("OpenBLAS error: Memory allocation still failed"). The app does
-    # almost no numeric work, so one thread costs nothing.
-    env.setdefault("OPENBLAS_NUM_THREADS", "1")
-    # The API logs every request at INFO; in a terminal that buries the URLs and real problems. Warnings still show.
+def child_env(port: int, base: Mapping[str, str]) -> dict[str, str]:
+    """Environment for the server. The port is always ours; the log level default yields to the user's."""
+    env = {**base, "API_PORT": str(port)}
+    # The API logs every request at INFO; in a terminal that buries the URL and real problems. Warnings still show.
     env.setdefault("LOG_LEVEL", "WARNING")
     return env
 
 
-def run_dev(
-    api_port: int,
-    ui_port: int,
-    *,
-    say: Callable[[str], None] = print,
-    ready_timeout_s: float = 120,
-    ui_script: Path = UI_SCRIPT,
-) -> int:
-    """Start the API, wait for /health, start the UI, wait for it, then run until Ctrl+C or a child exits."""
-    if not ui_script.is_file():
-        raise DevServerError(f"UI not found at {ui_script}. Run `qc dev` from a source checkout of the project.")
-    try:
-        import streamlit  # noqa: F401
-    except ImportError as exc:
-        raise DevServerError("Streamlit is not installed. Run: uv sync --all-extras") from exc
-
-    api = choose_port(api_port, "api", say=say)
-    ui = choose_port(ui_port, "ui", avoid=[api], say=say)
-    ports = DevPorts(api, ui)
-    env = child_env(ports, os.environ)
+def run_dev(port: int, *, say: Callable[[str], None] = print, ready_timeout_s: float = 120) -> int:
+    """Start the server, wait for /health, print the URL, then run until Ctrl+C or the server exits."""
+    port = choose_port(port, "api", say=say)
+    url = app_url(port)
+    env = child_env(port, os.environ)
     procs: list[subprocess.Popen[bytes]] = []
     _kill_children_with_this_process()
     with _interrupts_raise():
         try:
-            say(f"Starting the API on {ports.api_url} ...")
+            say("Starting Quote Comparator ...")
             # sys.executable is the project environment's Python, the same one running this command.
             procs.append(
                 _popen(
                     [sys.executable, "-m", "uvicorn", "quote_comparator.api.main:app"]
-                    + ["--host", HOST, "--port", str(api), "--log-level", "warning"],
+                    + ["--host", HOST, "--port", str(port), "--log-level", "warning"],
                     env,
                 )
             )
-            wait_until_ready(f"{ports.api_url}/health", procs[0], "API", ready_timeout_s, expect_text='"ok"')
-            say(f"Starting the UI on {ports.ui_url} ...")
-            procs.append(
-                _popen(
-                    [sys.executable, "-m", "streamlit", "run", str(ui_script)]
-                    + ["--server.address", HOST, "--server.port", str(ui), "--server.headless", "true"]
-                    + ["--browser.gatherUsageStats", "false", "--logger.level", "warning"],
-                    env,
-                )
-            )
-            wait_until_ready(f"{ports.ui_url}/_stcore/health", procs[1], "UI", ready_timeout_s, expect_text="ok")
+            wait_until_ready(f"{url}/health", procs[0], "server", ready_timeout_s, expect_text='"ok"')
             say("")
-            say(f"  UI (open this):  {ports.ui_url}")
-            say(f"  API docs:        {ports.api_url}/docs")
-            say(f"  API health:      {ports.api_url}/health")
+            say(f"  Open {url}")
             say("")
-            say("Press Ctrl+C to stop both.")
-            while all(p.poll() is None for p in procs):
+            say("Press Ctrl+C to stop.")
+            while procs[0].poll() is None:
                 time.sleep(0.5)
-            gone = next(p for p in procs if p.poll() is not None)
-            say(f"The {'API' if gone is procs[0] else 'UI'} stopped (exit code {gone.returncode}); stopping the rest.")
+            say(f"The server stopped (exit code {procs[0].returncode}).")
             return 1
         except KeyboardInterrupt:
-            say("Stopping the API and the UI ...")
+            say("Stopping ...")
             return 0
         finally:
             stop(procs)

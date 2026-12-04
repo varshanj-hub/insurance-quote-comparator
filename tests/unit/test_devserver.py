@@ -24,13 +24,9 @@ def test_busy_port_moves_to_the_next_free_one_and_says_which() -> None:
     assert said == ["Port 8010 (api) is already in use; using port 8012 instead."]
 
 
-def test_ui_port_never_reuses_the_api_port() -> None:
-    assert devserver.choose_port(8501, "ui", avoid=[8501], is_free=lambda p: True, say=lambda m: None) == 8502
-
-
 def test_no_free_port_is_an_error_naming_the_setting() -> None:
-    with pytest.raises(devserver.DevServerError, match="UI_PORT"):
-        devserver.choose_port(8501, "ui", is_free=lambda p: False, say=lambda m: None)
+    with pytest.raises(devserver.DevServerError, match="API_PORT"):
+        devserver.choose_port(8010, "api", is_free=lambda p: False, say=lambda m: None)
 
 
 def test_a_real_listening_socket_is_detected_as_busy() -> None:
@@ -54,28 +50,25 @@ def test_a_listener_on_all_interfaces_also_counts_as_busy() -> None:
         assert not devserver.port_is_free(s.getsockname()[1])
 
 
-def test_port_settings_default_and_come_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("API_PORT", "UI_PORT", "API_URL"):
-        monkeypatch.delenv(name, raising=False)
-    s = Settings(_env_file=None)  # type: ignore[call-arg]
-    assert (s.api_port, s.ui_port, s.api_url) == (8010, 8501, "http://127.0.0.1:8010")
+def test_port_setting_defaults_and_comes_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("API_PORT", raising=False)
+    assert Settings(_env_file=None).api_port == 8010  # type: ignore[call-arg]
     monkeypatch.setenv("API_PORT", "9010")
-    monkeypatch.setenv("UI_PORT", "9501")
-    s = Settings(_env_file=None)  # type: ignore[call-arg]
-    assert (s.api_port, s.ui_port) == (9010, 9501)
+    assert Settings(_env_file=None).api_port == 9010  # type: ignore[call-arg]
+    # settings of the removed Streamlit UI left in an old .env are ignored, not an error
+    monkeypatch.setenv("UI_PORT", "8501")
+    monkeypatch.setenv("API_URL", "http://localhost:8000")
+    assert Settings(_env_file=None).api_port == 9010  # type: ignore[call-arg]
     monkeypatch.setenv("API_PORT", "0")
     with pytest.raises(ValueError):
         Settings(_env_file=None)  # type: ignore[call-arg]
 
 
-def test_children_get_our_ports_and_low_memory_quiet_defaults_that_yield_to_the_user() -> None:
-    ports = devserver.DevPorts(api=8011, ui=8502)
-    env = devserver.child_env(ports, {"API_URL": "http://localhost:8000", "PATH": "x"})
-    assert env["API_URL"] == "http://127.0.0.1:8011"  # a stale .env/localhost value never wins
-    assert (env["API_PORT"], env["UI_PORT"], env["PATH"]) == ("8011", "8502", "x")
-    assert (env["OPENBLAS_NUM_THREADS"], env["LOG_LEVEL"]) == ("1", "WARNING")
-    env = devserver.child_env(ports, {"OPENBLAS_NUM_THREADS": "4", "LOG_LEVEL": "DEBUG"})
-    assert (env["OPENBLAS_NUM_THREADS"], env["LOG_LEVEL"]) == ("4", "DEBUG")
+def test_server_gets_our_port_and_a_quiet_log_level_that_yields_to_the_user() -> None:
+    env = devserver.child_env(8011, {"API_PORT": "8010", "PATH": "x"})
+    assert (env["API_PORT"], env["PATH"], env["LOG_LEVEL"]) == ("8011", "x", "WARNING")  # the chosen port wins
+    assert devserver.child_env(8011, {"LOG_LEVEL": "DEBUG"})["LOG_LEVEL"] == "DEBUG"
+    assert devserver.app_url(8011) == "http://127.0.0.1:8011"  # never localhost
 
 
 def test_log_level_setting(monkeypatch: pytest.MonkeyPatch) -> None:

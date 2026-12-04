@@ -1,4 +1,4 @@
-"""`qc dev` as a user runs it: a busy port is skipped, both servers answer, and one interrupt stops both."""
+"""`qc dev` as a user runs it: a busy port is skipped, the page and the API answer, and one interrupt stops it."""
 
 from __future__ import annotations
 
@@ -38,16 +38,16 @@ def _interrupt(proc: subprocess.Popen[str]) -> None:
         proc.send_signal(signal.SIGINT)
 
 
-def _start_qc_dev(tmp_path: Path, api_port: int, ui_port: int) -> tuple[subprocess.Popen[str], list[str]]:
-    """Start `qc dev` like a user would and wait until it prints that both servers are ready."""
-    env = {k: v for k, v in os.environ.items() if k not in ("API_URL", "DATABASE_URL", "GOOGLE_API_KEY")}
+def _start_qc_dev(tmp_path: Path, port: int) -> tuple[subprocess.Popen[str], list[str]]:
+    """Start `qc dev` like a user would and wait until it prints that the server is ready."""
+    env = {k: v for k, v in os.environ.items() if k not in ("DATABASE_URL", "GOOGLE_API_KEY")}
     env.update({"LLM_PROVIDER": "offline", "DATA_DIR": str(tmp_path / "data"), "PYTHONUNBUFFERED": "1"})
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
     lines: list[str] = []
     proc = subprocess.Popen(
-        [sys.executable, "-m", "quote_comparator", "dev", "--api-port", str(api_port), "--ui-port", str(ui_port)],
+        [sys.executable, "-m", "quote_comparator", "dev", "--port", str(port)],
         env=env,
-        cwd=tmp_path,  # no .env here; the ports come from the options
+        cwd=tmp_path,  # no .env here; the port comes from the option
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -82,25 +82,25 @@ def _refused(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) != 0
 
 
-def test_qc_dev_starts_both_on_free_ports_and_stops_both(tmp_path: Path) -> None:
-    base = _free_run(4)
-    busy_api, ui_port = base, base + 2
-    api = f"http://127.0.0.1:{busy_api + 1}"
+def test_qc_dev_skips_a_busy_port_serves_the_page_and_stops(tmp_path: Path) -> None:
+    busy = _free_run(3)
+    port = busy + 1
+    url = f"http://127.0.0.1:{port}"
     blocker = socket.socket()
-    blocker.bind(("127.0.0.1", busy_api))
-    blocker.listen()  # another program on the API's preferred port, like CASCADE on 8000
-    proc, lines = _start_qc_dev(tmp_path, busy_api, ui_port)
+    blocker.bind(("127.0.0.1", busy))
+    blocker.listen()  # another program on the preferred port, like CASCADE on 8000
+    proc, lines = _start_qc_dev(tmp_path, busy)
     try:
         out = "".join(lines)
-        assert f"Port {busy_api} (api) is already in use; using port {busy_api + 1} instead." in out
-        assert f"UI (open this):  http://127.0.0.1:{ui_port}" in out
-        assert f"API docs:        {api}/docs" in out
+        assert f"Port {busy} (api) is already in use; using port {port} instead." in out
+        assert f"  Open {url}\n" in out
+        assert out.count("http://") == 1, out  # one URL to open, nothing else to choose from
 
-        assert httpx.get(f"{api}/health").json()["status"] == "ok"
-        assert httpx.get(f"{api}/").headers["location"] == "/docs"
-        assert httpx.get(f"{api}/", follow_redirects=True).status_code == 200
-        assert httpx.get(f"http://127.0.0.1:{ui_port}/_stcore/health").text == "ok"
-        assert httpx.get(f"http://127.0.0.1:{ui_port}/").status_code == 200
+        page = httpx.get(f"{url}/")
+        assert page.status_code == 200 and "<title>Quote Comparator</title>" in page.text
+        assert httpx.get(f"{url}/static/app.js").status_code == 200
+        assert httpx.get(f"{url}/health").json()["status"] == "ok"
+        assert httpx.get(f"{url}/docs").status_code == 200
 
         _interrupt(proc)
         assert proc.wait(timeout=60) == 0, "".join(lines)
@@ -110,14 +110,14 @@ def test_qc_dev_starts_both_on_free_ports_and_stops_both(tmp_path: Path) -> None
         blocker.close()
     time.sleep(0.5)
     assert "Stopped." in "".join(lines)
-    assert _nothing_listens(busy_api + 1, ui_port), "API or UI still running after Ctrl+C"
+    assert _nothing_listens(port), "server still running after Ctrl+C"
 
 
-def test_killing_qc_dev_outright_also_stops_the_api_and_ui(tmp_path: Path) -> None:
-    # Closing the terminal or killing the process must not leave orphans holding the ports
-    base = _free_run(2)
-    proc, lines = _start_qc_dev(tmp_path, base, base + 1)
-    assert not _refused(base) and not _refused(base + 1)
+def test_killing_qc_dev_outright_also_stops_the_server(tmp_path: Path) -> None:
+    # Closing the terminal or killing the process must not leave an orphan holding the port
+    port = _free_run(1)
+    proc, lines = _start_qc_dev(tmp_path, port)
+    assert not _refused(port)
     proc.kill()  # TerminateProcess on Windows, SIGKILL on Linux: no cleanup code runs in qc dev
     proc.wait(timeout=30)
-    assert _nothing_listens(base, base + 1), "orphaned API or UI still listening:\n" + "".join(lines)
+    assert _nothing_listens(port), "orphaned server still listening:\n" + "".join(lines)

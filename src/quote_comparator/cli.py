@@ -161,16 +161,14 @@ def run_eval(output: Annotated[Path | None, typer.Option(help="Write the JSON re
 
 @cli.command()
 def dev(
-    api_port: Annotated[int | None, typer.Option(help="Preferred API port (default: API_PORT, 8010)")] = None,
-    ui_port: Annotated[int | None, typer.Option(help="Preferred UI port (default: UI_PORT, 8501)")] = None,
+    port: Annotated[int | None, typer.Option(help="Preferred port (default: API_PORT, 8010)")] = None,
 ) -> None:
-    """Run the API and the UI together on 127.0.0.1 (next free port if one is busy). Ctrl+C stops both."""
+    """Run the app (web page + API) on 127.0.0.1 (next free port if one is busy) and print its URL. Ctrl+C stops it."""
     from quote_comparator import devserver
     from quote_comparator.settings import get_settings
 
-    s = get_settings()
     try:
-        code = devserver.run_dev(api_port or s.api_port, ui_port or s.ui_port, say=lambda m: typer.echo(m))
+        code = devserver.run_dev(port or get_settings().api_port, say=lambda m: typer.echo(m))
     except devserver.DevServerError as exc:
         typer.echo(f"ERROR: {exc}", err=True)
         raise typer.Exit(1) from exc
@@ -182,7 +180,7 @@ def serve(
     host: Annotated[str, typer.Option(help="0.0.0.0 to accept connections from other machines")] = "127.0.0.1",
     port: Annotated[int | None, typer.Option(help="Default: API_PORT (8010)")] = None,
 ) -> None:
-    """Run the API server only (see `qc dev` for API + UI)."""
+    """Run the server (web page + API) in the foreground; `qc dev` also skips a busy port."""
     import uvicorn
 
     from quote_comparator import devserver
@@ -192,7 +190,7 @@ def serve(
     if host in ("127.0.0.1", "localhost") and not devserver.port_is_free(port):
         typer.echo(f"ERROR: port {port} is already in use. Choose another with --port or API_PORT.", err=True)
         raise typer.Exit(1)
-    typer.echo(f"API on http://{host}:{port}  (docs: /docs, health: /health)")
+    typer.echo(f"Open http://{host}:{port}  (API docs: /docs, health: /health)")
     uvicorn.run("quote_comparator.api.main:app", host=host, port=port)
 
 
@@ -209,7 +207,7 @@ def reset(yes: Annotated[bool, typer.Option("--yes", help="Confirm deletion")] =
         shutil.rmtree(data_dir)
     except FileNotFoundError:
         pass
-    except OSError as exc:  # Windows: files are locked while the API, UI or another qc command has them open
+    except OSError as exc:  # Windows: files are locked while the server or another qc command has them open
         typer.echo(f"Could not delete {data_dir.resolve()}: {exc}. Stop the API and any running qc command first.")
         raise typer.Exit(1) from exc
     typer.echo(f"Deleted {data_dir}")
