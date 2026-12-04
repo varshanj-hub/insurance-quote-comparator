@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import mimetypes
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from quote_comparator import application, observability
 from quote_comparator.api.routers import chat, health, review, submissions
@@ -20,6 +23,22 @@ from quote_comparator.services.ingestion import IngestionError
 from quote_comparator.settings import Settings
 
 log = observability.get_logger(__name__)
+
+# The single-page web app (plain HTML/CSS/JS, packaged with the code; no build step, no CDN).
+WEB_DIR = Path(__file__).resolve().parents[1] / "web"
+# Windows can map .js/.css to other types in the registry, which browsers then refuse to run or apply.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+# The page loads nothing from other origins and runs no inline script. /docs keeps FastAPI's own (CDN) page.
+PAGE_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
+        "font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-cache",
+}
 
 
 def create_app() -> FastAPI:
@@ -76,12 +95,13 @@ def create_app() -> FastAPI:
     api.add_exception_handler(PipelineDisabledError, handler(503))
 
     @api.get("/", include_in_schema=False)
-    async def root() -> RedirectResponse:
-        """People open the bare address in a browser: send them to the interactive docs instead of a 404."""
-        return RedirectResponse(url="/docs")
+    async def page() -> FileResponse:
+        """The web app: upload, progress, results and questions on one page. It calls the API below."""
+        return FileResponse(WEB_DIR / "index.html", media_type="text/html; charset=utf-8", headers=PAGE_HEADERS)
 
     for r in (health.router, submissions.router, review.router, chat.router):
         api.include_router(r)
+    api.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     return api
 
 

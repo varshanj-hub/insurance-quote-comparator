@@ -39,12 +39,12 @@ def test_health(client):
     assert client.get("/health").json()["status"] == "ok"
 
 
-def test_root_redirects_to_the_docs(client):
-    # Opening the bare API address in a browser used to give a 404
+def test_root_serves_the_web_page(client):
+    # Opening the bare address in a browser gives the app itself (it used to redirect to /docs, before that 404)
     r = client.get("/", follow_redirects=False)
-    assert r.status_code in (302, 307)
-    assert r.headers["location"] == "/docs"
-    assert client.get("/").status_code == 200  # the docs page itself
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    assert "Quote Comparator" in r.text
+    assert client.get("/docs").status_code == 200
     assert "/" not in client.get("/openapi.json").json()["paths"]  # not part of the API contract
 
 
