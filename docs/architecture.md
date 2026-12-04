@@ -3,12 +3,15 @@
 ## Layers (enforced by import-linter in CI)
 
 ```
-api / cli / ui          adapters: HTTP, command line, Streamlit (UI talks only to the API)
+api / cli               adapters: HTTP (also serves the web page), command line
 pipeline                LangGraph orchestration only - nodes call services
 services                business logic, depends on domain ports only
 domain                  Pydantic models + ports (Protocols); no I/O, no frameworks
 adapters                implementations of the ports: LLM, SQL repositories, file store, checkpointer
 ```
+The web page (`src/quote_comparator/web/`: one HTML, one CSS and one JS file, no build step) is served by the API
+at `/` and `/static` and talks only to the public endpoints, like any other client.
+
 `bootstrap.py` is the composition root that wires adapters into the pipeline; `application.py` holds the use
 cases shared by the API and the CLI.
 

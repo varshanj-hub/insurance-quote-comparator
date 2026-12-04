@@ -13,6 +13,9 @@ comparability, lines up equivalent clauses, and drafts:
 for a broker to review, correct and approve. Staff can also **ask questions** about the quotes and get answers
 with citations that are checked against the PDF text.
 
+Everything happens on **one web page**: drop in the PDFs, watch the progress, read the comparison, download the
+Excel and Word files, and ask questions underneath.
+
 > Demo data is synthetic: 4 buildings, 7 fictional insurers, 16 quotes in 5 layouts plus a decline letter.
 
 ## Results
@@ -63,8 +66,27 @@ insurers that cover terrorism but did not say Dune Line does not; the eval needs
 
 In offline mode extraction reads the answer key, so its 100% only shows the wiring works.
 
+## Screenshots
+
+Taken in headless Chrome against `qc dev` with the offline model (the four `B1_*.pdf` demo quotes).
+
+| Upload | Progress |
+|---|---|
+| ![Upload card with drop zone, client and building](docs/screenshots/01-upload-1366x768.png) | ![Step indicator while the quotes are read](docs/screenshots/03-progress-1366x768.png) |
+
+![Results: AI recommendation, one card per insurer, flag chips, downloads](docs/screenshots/04-results-1366-tall.png)
+
+| Ask the quotes | Phone |
+|---|---|
+| ![Chat answer with citation chips, one expanded to the quoted text](docs/screenshots/05-ask-the-quotes-1366x768.png) | ![Results on a 390 px wide screen](docs/screenshots/06-results-mobile.png) |
+
+More in [docs/screenshots/](docs/screenshots/) (selected files and requirements; upload on a phone).
+
 ## Features
 
+- **One-page web app** served by the API at `/`: upload (drag and drop, 2-6 PDFs, optional client requirements),
+  live progress, one card per insurer (AI recommendation and cheapest marked, flags as chips), downloads, and cited
+  Q&A. Plain HTML/CSS/JavaScript inside the package: no build step, no CDN, works offline.
 - **Extraction** with a LangGraph per-quote branch: parse -> extract -> validate -> corrective retry once.
 - **Provenance**: Python (rapidfuzz) finds every value's page, section and exact source text.
 - **Validation**: premium arithmetic, sums insured, rate ranges, "to be advised" wording, short validity.
@@ -90,48 +112,40 @@ Requirements: Python 3.11+ and [uv](https://docs.astral.sh/uv/). No API key is n
 
 ```bash
 uv sync --all-extras      # install
-uv run qc demo            # process the 4 demo buildings from the command line
-uv run pytest             # run the tests
+uv run qc dev             # start the app
 ```
 
-Run the app (API and UI together, one command; Windows PowerShell, Git Bash, Linux, macOS):
-
-```bash
-uv run qc dev
-```
-
-It starts the API on `127.0.0.1:8010`, waits until `/health` answers, starts the UI on `127.0.0.1:8501`, waits
-for it, and prints the addresses to open, e.g.:
+`qc dev` prints one address; open it in a browser:
 
 ```
-  UI (open this):  http://127.0.0.1:8501
-  API docs:        http://127.0.0.1:8010/docs
-  API health:      http://127.0.0.1:8010/health
+  Open http://127.0.0.1:8010
 ```
 
-Ctrl+C stops both. Ports come from `API_PORT` / `UI_PORT` in `.env`; if one is busy, `qc dev` says which and
-uses the next free port. `uv run qc serve` runs only the API (same port, `--port` to change it). The bare API
-address (`/`) redirects to `/docs`.
+Drop in the demo quotes from `src/quote_comparator/resources/demo/pdfs/` (for example the three or four
+`B1_*.pdf`) and press **Compare quotes**. Ctrl+C stops the app. The interactive API is at `/docs`, its health
+check at `/health`.
+
+Other commands: `uv run qc demo` processes the 4 demo buildings from the command line, `uv run pytest` runs the
+tests, and `uv run qc serve` runs the server in the foreground without the busy-port handling.
 
 ### Troubleshooting
 
 - **"Port 8010 (api) is already in use; using port 8011 instead."** Another program has the port. Open the
-  addresses `qc dev` prints, not the defaults, or set `API_PORT` / `UI_PORT` in `.env` to free ports. On Windows,
-  `netstat -ano | findstr :8010` shows the process ID that holds the port.
+  address `qc dev` prints, or set `API_PORT` in `.env` to a free port. On Windows, `netstat -ano | findstr :8010`
+  shows the process ID that holds the port.
 - **Use `127.0.0.1`, not `localhost`.** On Windows, `localhost` can resolve to IPv6 `::1` or be forwarded to a
   WSL service listening on the same port (for example another project on port 8000), so a `localhost` URL can
-  reach a different program. The API binds to `127.0.0.1` only, and `qc dev` gives the UI that exact address.
-- **The UI says "Cannot reach the API at ...".** The API is not running at that address. Start it with
-  `uv run qc dev` (or `uv run qc serve --port <port>`), or correct the address in the UI sidebar. If `API_URL` is
-  empty or has no `http://`, the UI falls back to `http://127.0.0.1:<API_PORT>` and shows the address it uses.
-- **Is the API up?** `curl http://127.0.0.1:8010/health` (PowerShell: `Invoke-RestMethod http://127.0.0.1:8010/health`)
-  should return `{"status":"ok", ...}`; `http://127.0.0.1:8010/docs` shows the interactive API.
+  reach a different program. `qc dev` binds to `127.0.0.1` only and prints that exact address.
+- **The page says "Cannot reach the server".** The app stopped (or the page was opened from another address).
+  Start it again with `uv run qc dev` and open the address it prints.
+- **Is the app up?** `curl http://127.0.0.1:8010/health` (PowerShell: `Invoke-RestMethod http://127.0.0.1:8010/health`)
+  should return `{"status":"ok", ...}`.
 
-Or the full stack with Docker (PostgreSQL, migrations, API, UI):
+Or the full stack with Docker (PostgreSQL, migrations, app):
 
 ```bash
 cp .env.example .env
-docker compose up --build        # UI http://localhost:8501, API http://localhost:8000/docs
+docker compose up --build        # app http://localhost:8000, API docs http://localhost:8000/docs
 ```
 
 On a machine with little free memory, build without precompiling bytecode: `UV_COMPILE_BYTECODE=0 docker compose up --build`.
@@ -156,23 +170,33 @@ Model IDs change over time (`gemini-2.5-*` returns 404 for new keys); copy curre
 The free tier has request limits and may use submitted data to improve Google's products: use it with the
 synthetic demo quotes only. `MAX_LLM_CALLS_PER_DAY`, the result cache and duplicate-file reuse keep usage low.
 
-## Demo walkthrough (UI)
+## Demo walkthrough
 
-1. **Upload**: `src/quote_comparator/resources/demo/pdfs/B1_*.pdf` (4 files) with must-have "Terrorism".
-2. **Review**: confirm suggested matches (e.g. *Removal of Debris* = *Debris Removal & Demolition Costs*) and
-   resolve the critical flag (Oasis Shield's stated premium is AED 60 off).
-3. **Results**: download the Excel/Word drafts, verify a cell against the PDF, correct a value.
-4. **Ask the quotes**: "What is the flood deductible for Dune Line?" (answer with page citation).
-5. **Sign-off**: mark reviewed, then switch the sidebar role to *approver* with a different name and approve.
+1. **Upload**: drop `src/quote_comparator/resources/demo/pdfs/B1_*.pdf` (4 files) on the page; under *Client
+   requirements* choose the must-have "Terrorism". Press **Compare quotes**.
+2. **Progress**: Uploading -> Reading PDFs -> Extracting -> Checking -> Building report. When the pipeline pauses
+   for review, the page confirms every suggested clause match (e.g. *Removal of Debris* = *Debris Removal &
+   Demolition Costs*) and resolves no flags, so open flags stay visible on the results.
+3. **Results**: one card per insurer; the AI recommendation and the cheapest quote are marked. Oasis Shield shows a
+   red flag chip: its stated premium is AED 60 off the recalculated one. Download the Excel and Word drafts.
+4. **Ask the quotes**: "What is the flood deductible for Dune Line?" (answer with a page citation; open the chip to
+   see the quoted text and whether it was found in the PDF).
+5. **Sign-off** (API, not the page): resolve critical flags, mark reviewed, then approve as a different person with
+   the approver role (`/docs`, or `uv run python tools/page_flow.py <url>`, which does this as `ali` and `sara`).
 6. Upload building 4 (`B4_*.pdf`) to see the hidden prompt injection and the USD quote being caught.
+
+The page sends a fixed demo identity (`demo.broker`, role reviewer). Reload keeps the comparison: its id is in the
+address (`/#s=<id>`).
 
 ## Architecture
 
 ```
-api / cli / ui   ->   pipeline (LangGraph)   ->   services (business logic)   ->   domain (models + ports)
-                                                         ^
-                                     adapters (Gemini/offline LLM, SQL, files, checkpointer)
+web page --HTTP--> api / cli   ->   pipeline (LangGraph)   ->   services (business logic)   ->   domain (models + ports)
+                                                                    ^
+                                                adapters (Gemini/offline LLM, SQL, files, checkpointer)
 ```
+The web page is three static files served by the API (`/` and `/static`); it holds no business logic and uses only
+the public endpoints below.
 Layer rules are enforced in CI with import-linter. Details: [docs/architecture.md](docs/architecture.md).
 Decisions: [full context instead of RAG](docs/decisions/001-full-context-not-rag.md),
 [LLM reads, code calculates](docs/decisions/002-llm-reads-code-calculates.md),
@@ -182,6 +206,7 @@ Decisions: [full context instead of RAG](docs/decisions/001-full-context-not-rag
 
 | Method | Path | Purpose |
 |---|---|---|
+| GET | `/` | The web page (assets under `/static`) |
 | POST | `/submissions` | Upload 2-6 PDFs + requirements (202, processed in background) |
 | GET | `/submissions/{id}` | Status, flags, matches, comparison, recommendation |
 | POST | `/submissions/{id}/review` | Confirm/reject matches, resolve flags; resumes the pipeline |
@@ -193,7 +218,8 @@ Decisions: [full context instead of RAG](docs/decisions/001-full-context-not-rag
 | GET | `/submissions/{id}/files/{excel,word}` | Downloads |
 | GET | `/clients/{name}/portfolio`, `/ops/summary`, `/audit` | Portfolio, metrics, audit trail |
 
-Identity is taken from `X-User` / `X-Role` headers for the demo; production would sit behind SSO.
+Identity is taken from `X-User` / `X-Role` headers for the demo (the page sends `demo.broker` / `reviewer`);
+production would sit behind SSO.
 
 ## Project layout
 
@@ -205,10 +231,11 @@ src/quote_comparator/
   pipeline/      processing.py (Graph 1), chat.py (Graph 2), deps.py
   adapters/      llm.py, db.py, repositories.py, files.py
   api/           main.py, deps.py, schemas.py, routers/
+  web/           index.html, static/app.css, static/app.js (the page; no build step)
   resources/     prompts/ (versioned), config/ (clause library seed), demo/ (specs + PDFs)
   application.py, bootstrap.py, guardrails.py, governance.py, observability.py, evals.py, settings.py, cli.py
-ui/              Streamlit app, typed API client, pages
 tools/synthetic/ spec builder (answer key) + PDF generator + tests
+tools/page_flow.py  the page's API calls in Python (e2e test, and a live check against a running server)
 tests/           unit, integration, e2e
 evals/datasets/  chat questions, clause-matching gold set
 migrations/      Alembic

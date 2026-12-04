@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Web UI: the multi-page Streamlit UI is replaced by one page served by the API at `/` (assets under `/static`):
+  drag-and-drop upload with optional client requirements, a step indicator driven by the submission status,
+  insurer cards (AI recommendation and cheapest marked, open flags as chips), Excel/Word downloads and cited Q&A.
+  At `needs_review` the page confirms every suggested clause match and resolves no flags; sign-off stays in the
+  API. Plain HTML/CSS/JS in the package, strict Content-Security-Policy, no CDN. Streamlit and pandas (and with
+  them numpy) are no longer dependencies; the `ui` extra, the UI settings (`UI_PORT`, `API_URL`) and the
+  Compose `ui` service are gone, and Caddy proxies to the API. `qc dev` starts one server and prints one URL.
 - Second held-out layout `columns` (two-column pages, tables split across columns and pages, validity and
   currency given only in footnotes) for a new fictional insurer, Saffron Coast, quoting Buildings 1 and 3
   (16 quotes in total). `qc eval` marks it held out and reports accuracy and source location per layout, plus
