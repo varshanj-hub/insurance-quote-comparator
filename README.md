@@ -25,7 +25,7 @@ text. All output is marked **DRAFT** until a reviewer and a separate approver si
 
 ## Live demo
 
-**Live demo: link coming soon.** <!-- after deploying, replace with [Open the live demo](https://<your-subdomain>.streamlit.app) -->
+**[Open the live demo](https://insurance-quote-comparator.streamlit.app/)**
 
 A one-page public demo built with Streamlit (`streamlit_app.py`). Click **Try with sample quotes** to compare four
 synthetic quotes with the built-in offline model, or upload 2-6 synthetic quotation PDFs. Uploads and results are
