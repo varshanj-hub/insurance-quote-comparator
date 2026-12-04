@@ -1,4 +1,4 @@
-# One image for the API, the UI and the CLI (different start commands).
+# One image for the app (API + web page) and the CLI (different start commands).
 FROM python:3.12-slim AS base
 
 # Parallel installs + bytecode compilation of ~100 packages peak at several GB. On a small Docker Desktop VM that
@@ -19,18 +19,17 @@ WORKDIR /app
 
 # dependency layer (cached until pyproject/uv.lock change)
 COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev --extra postgres --extra ui --no-install-project
+RUN uv sync --frozen --no-dev --extra postgres --no-install-project
 
 # application
 COPY src/ src/
-COPY ui/ ui/
 COPY migrations/ migrations/
 COPY alembic.ini ./
-RUN uv sync --frozen --no-dev --extra postgres --extra ui
+RUN uv sync --frozen --no-dev --extra postgres
 
 RUN useradd --create-home --uid 10001 appuser && mkdir -p /data && chown appuser /data
 USER appuser
 ENV PATH="/app/.venv/bin:$PATH" DATA_DIR=/data
 
-EXPOSE 8000 8501
+EXPOSE 8000
 CMD ["uvicorn", "quote_comparator.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

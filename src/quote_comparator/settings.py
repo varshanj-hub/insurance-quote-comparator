@@ -43,12 +43,8 @@ class Settings(BaseSettings):
     # Logging level of the API (DEBUG, INFO, WARNING, ERROR). `qc dev` uses WARNING unless LOG_LEVEL is set.
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
-    # Local run (`qc dev` / `qc serve`): preferred ports; `qc dev` moves to the next free port if one is busy.
+    # Local run (`qc dev` / `qc serve`): preferred port; `qc dev` moves to the next free port if it is busy.
     api_port: int = Field(default=8010, ge=1, le=65535)
-    ui_port: int = Field(default=8501, ge=1, le=65535)
-    # Where the UI finds the API. 127.0.0.1, not localhost: on Windows localhost can reach another program
-    # (e.g. a WSL service on the same port). `qc dev` sets it for the UI it starts.
-    api_url: str = "http://127.0.0.1:8010"
 
     @property
     def db_url(self) -> str:

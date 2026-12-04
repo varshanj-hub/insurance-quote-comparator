@@ -4,5 +4,5 @@
     basic_auth {
         {$DEMO_USER:demo} {$DEMO_PASSWORD_HASH}
     }
-    reverse_proxy ui:8501
+    reverse_proxy api:8000
 }

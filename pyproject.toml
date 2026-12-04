@@ -32,7 +32,6 @@ postgres = [
     "langgraph-checkpoint-postgres>=3.0",
     "psycopg[binary]>=3.2",
 ]
-ui = ["streamlit>=1.38", "pandas>=2.2"]
 
 [project.scripts]
 qc = "quote_comparator.cli:app"
@@ -57,7 +56,7 @@ packages = ["src/quote_comparator"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-src = ["src", "tests", "tools", "ui"]
+src = ["src", "tests", "tools"]
 
 [tool.ruff.format]
 line-ending = "lf"

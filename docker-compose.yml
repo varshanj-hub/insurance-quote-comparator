@@ -1,8 +1,8 @@
-# Local / demo stack:  docker compose up --build   ->  UI http://localhost:8501, API http://localhost:8000/docs
+# Local / demo stack:  docker compose up --build   ->  app http://localhost:8000, API docs http://localhost:8000/docs
 name: quote-comparator
 
-# One image for migrate, api and ui. Only `api` builds it: giving every service a `build:` section made Compose run
-# three identical builds in parallel, which exhausted Docker Desktop's memory on Windows.
+# One image for migrate and api (which also serves the web page). Only `api` builds it: giving every service a
+# `build:` section made Compose run identical builds in parallel, which exhausted Docker Desktop's memory on Windows.
 x-app: &app
   image: quote-comparator:latest
   pull_policy: never
@@ -55,18 +55,6 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s
       retries: 10
-    restart: unless-stopped
-
-  ui:
-    <<: *app
-    command: ["streamlit", "run", "ui/app.py", "--server.port", "8501", "--server.address", "0.0.0.0", "--server.headless", "true"]
-    environment:
-      API_URL: http://api:8000
-    ports:
-      - "8501:8501"
-    depends_on:
-      api:
-        condition: service_healthy
     restart: unless-stopped
 
 volumes:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -115,34 +114,3 @@ def test_api_startup_marks_interrupted_and_retry_endpoint_processes(container: C
         again = client.post(f"/submissions/{sid}/retry", headers=REVIEWER)
         assert again.status_code == 403 and "Only a failed submission" in again.json()["detail"]
         assert client.post("/submissions/nope/retry", headers=REVIEWER).status_code == 404
-
-
-# --------------------------------------------------------------------------- UI: retry button
-def test_review_page_offers_retry_for_failed_submission(monkeypatch: pytest.MonkeyPatch) -> None:
-    from streamlit.testing.v1 import AppTest
-
-    ui_dir = Path(__file__).resolve().parents[2] / "ui"
-    monkeypatch.syspath_prepend(str(ui_dir))
-    import api_client
-
-    failed = {
-        "submission_id": "abc123",
-        "building_name": "B",
-        "status": "failed",
-        "error": app.INTERRUPTED_ERROR,
-        "clause_groups": [],
-        "flags": [],
-    }
-    posted: list[str] = []
-    monkeypatch.setattr(api_client, "get", lambda path, **kw: [failed] if path == "/submissions" else failed)
-    monkeypatch.setattr(
-        api_client, "post", lambda path, json=None: posted.append(path) or {"message": "Processing restarted"}
-    )
-    monkeypatch.setitem(sys.modules, "api_client", api_client)
-
-    at = AppTest.from_file(str(ui_dir / "pages" / "2_Review.py"), default_timeout=30).run()
-    assert not at.exception
-    assert any("server restarted" in e.value for e in at.error)
-    at.button(key="retry").click().run()
-    assert posted == ["/submissions/abc123/retry"]
-    assert any("Processing restarted" in s.value for s in at.success)

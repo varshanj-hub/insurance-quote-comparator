@@ -1,9 +1,7 @@
 # Production override:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-# Only Caddy is exposed (HTTPS + basic auth); the API and UI are reachable only inside the network.
+# Only Caddy is exposed (HTTPS + basic auth); the app (API + web page) is reachable only inside the network.
 services:
   api:
-    ports: !reset []
-  ui:
     ports: !reset []
   caddy:
     image: caddy:2-alpine
@@ -18,7 +16,8 @@ services:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
     depends_on:
-      - ui
+      api:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:

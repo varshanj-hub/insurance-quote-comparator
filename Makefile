@@ -1,4 +1,4 @@
-.PHONY: install lint test check eval demo dev api ui up down data reset
+.PHONY: install lint test check eval demo dev api up down data reset
 
 install:          ## install all dependencies
 	uv sync --all-extras
@@ -20,16 +20,13 @@ eval:             ## evaluation report -> evals/reports/latest.json
 demo:             ## process the 4 demo buildings from the command line
 	uv run qc demo
 
-dev:              ## run the API and the UI together on 127.0.0.1 (ports from .env; Ctrl+C stops both)
+dev:              ## run the app on 127.0.0.1 and print its URL (port from API_PORT; next free one if busy)
 	uv run qc dev
 
-api:              ## run only the API locally on 127.0.0.1:8010 (API_PORT)
+api:              ## run the server in the foreground on 127.0.0.1:8010 (API_PORT), no busy-port handling
 	uv run qc serve
 
-ui:               ## run only the Streamlit UI (expects the API at API_URL)
-	uv run streamlit run ui/app.py --server.address 127.0.0.1
-
-up:               ## full stack in Docker (Postgres, API, UI)
+up:               ## full stack in Docker (Postgres, app on http://localhost:8000)
 	docker compose up --build -d
 
 down:
