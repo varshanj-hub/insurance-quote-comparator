@@ -24,8 +24,8 @@ from quote_comparator.domain.models import ExtractedQuote, ParsedDocument, Submi
 from quote_comparator.services import ingestion, parsing
 from quote_comparator.settings import Settings
 
-# Layouts never used when writing or tuning prompts. "letter" was held out first, but REPORT-2's prompt v2 fix was
-# made after seeing results that included it, so "columns" (added later, never looked at for tuning) is the strict one.
+# Layouts never used when writing or tuning prompts. "letter" was held out first, but the prompt v2 fix was made
+# after seeing results that included it, so "columns" (added later, never looked at for tuning) is the strict one.
 HELD_OUT_LAYOUTS = {"letter", "columns"}
 PLANTED = [
     ("Building 1 - Al Quoz Warehouse & Showroom", "PREMIUM_MISMATCH", "Oasis Shield"),

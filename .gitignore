@@ -10,3 +10,5 @@ evals/reports/
 *.sqlite
 .DS_Store
 .import_linter_cache/
+# verification reports are kept locally, not in git
+REPORT*.md

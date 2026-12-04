@@ -1,4 +1,4 @@
-"""Regression tests for fixes found while verifying the project on Windows and in code review (see REPORT.md)."""
+"""Regression tests for fixes found while verifying the project on Windows and in code review."""
 
 from __future__ import annotations
 
@@ -340,7 +340,7 @@ def test_extraction_prompt_marks_exclusions_as_excluded() -> None:
 
 
 def test_default_models_are_flash_lite_and_provider_stays_offline(monkeypatch: pytest.MonkeyPatch) -> None:
-    # gemini-3.5-flash was overloaded (503) throughout testing; flash-lite scored 99.3% (REPORT-2.md).
+    # gemini-3.5-flash was overloaded (503) throughout testing; flash-lite scored 99.3% on the extraction eval.
     for var in ("LLM_PROVIDER", "EXTRACT_MODEL", "CHAT_MODEL"):
         monkeypatch.delenv(var, raising=False)
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
@@ -360,7 +360,7 @@ def test_dockerfile_pins_the_uv_image() -> None:
 
 
 def test_api_key_never_appears_in_settings_repr_or_dump(monkeypatch: pytest.MonkeyPatch) -> None:
-    # A failing test printed Settings(...) with the real key from .env in its traceback (REPORT-3).
+    # A failing test printed Settings(...) with the real key from .env in its traceback.
     secret = "AQ.test-key-that-must-not-leak-123456"
     monkeypatch.setenv("GOOGLE_API_KEY", secret)
     settings = Settings(_env_file=None)  # type: ignore[call-arg]

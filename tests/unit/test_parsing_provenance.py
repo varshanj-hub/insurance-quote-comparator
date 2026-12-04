@@ -13,7 +13,7 @@ def test_parse_finds_headings(b1_docs):
     assert doc.suspicious_text == []
 
 
-# Known limitation (REPORT-3): in the held-out two-column layout pdfplumber interleaves the columns, so a few values
+# Known limitation: in the held-out two-column layout pdfplumber interleaves the columns, so a few values
 # split across lines cannot be located. Strict xfail: the expectation stays, and the test fails once this is fixed.
 TWO_COLUMN_PDFS = {"B1_saffron.pdf"}
 
